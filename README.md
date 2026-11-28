@@ -28,7 +28,7 @@ This library is the **first component** of [VertexNova](https://github.com/verte
 ## Built for real-time 3D apps
 
 - **Free when disabled** — `VNE_LOG_DEBUG << expensive()` never evaluates `expensive()` if DEBUG is below the current level. Safe to leave in hot render paths.
-- **Async does not block the render thread** — messages are queued; only ERROR/FATAL (and explicit `flush()` / `shutdown()`) wait until the line is written.
+- **Async does not block the render thread** — messages are queued; messages at or above the configured flush level (default ERROR/FATAL) and explicit `flush()` / `shutdown()` wait until the line is written.
 - **Millisecond timestamps** — `%x` formats as `YYYY-MM-DD HH:MM:SS.mmm` for frame-level debugging.
 - **Desktop, mobile, and web** — console + file on desktop; Android console routes to logcat; iOS/visionOS/Web use `setAppLogDirectory` for writable paths.
 
