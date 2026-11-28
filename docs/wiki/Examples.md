@@ -13,7 +13,7 @@ cmake --build build
 | **02_subsystem_logging** | `02_SubsystemLogging` | Multiple loggers (physics, render, …) |
 | **03_spdlog_integration** | `03_SpdlogIntegration` | vnelogging alongside spdlog |
 | **04_benchmark** | `04_Benchmark` | Sync vs async performance |
-| **05_multithreaded** | `05_Multithreaded` | Concurrent producers, `%t` / `LogCapture` |
+| **05_multithreaded** | `05_Multithreaded` | Concurrent producers, `%t` |
 | **06_platform_logging** | `06_PlatformLogging` | Platform log dirs, `setAppLogDirectory`, `defaultLogFilePath` |
 | **07_engine_compat_logging** | `07_EngineCompatLogging` | Same console init as vnerhi / vnegfx (no API break) |
 

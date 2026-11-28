@@ -7,9 +7,7 @@
 | Synchronous | ~400K logs/sec | ~2.4 μs/log |
 | Asynchronous | ~2.2M logs/sec | ~0.4 μs/log |
 
-Async producer path captures wall time + a numeric thread id (no per-log string copy). Queue items are concrete `LogTask` values (no `std::function` heap alloc per message). `%t` formats `"Thread-N"` on the worker only when the pattern asks for it.
-
-Measure with a **Release** build (`-DCMAKE_BUILD_TYPE=Release`). Debug Qt Creator runs are typically ~3–5× slower and are not comparable to README numbers.
+**Always measure with Release** (`-DCMAKE_BUILD_TYPE=Release`). Qt Creator Debug runs are much slower and are not comparable to README numbers.
 
 ## When to use which
 
@@ -24,5 +22,4 @@ Measure with a **Release** build (`-DCMAKE_BUILD_TYPE=Release`). Debug Qt Creato
 - Use `config.async = true` for production / render-thread workloads
 - Set `flush_level = LogLevel::eError` so errors flush immediately
 - Use `log_level` to filter in production (e.g. eInfo) — disabled macros skip argument evaluation
-- Async `%t` / `%x` come from the producer via `LogCapture`, not the worker thread
-- Call `Logging::flush()` or `shutdown()` to drain; do not busy-wait on the queue
+- Call `Logging::flush()` or `shutdown()` to drain async queues before exit

@@ -9,7 +9,6 @@
 | `ILogger` | Programmatic API: `log()`, `flush()`, `addLogSink()` |
 | `LogLevel` | eTrace, eDebug, eInfo, eWarn, eError, eFatal |
 | `LogSinkType` | eNone, eConsole, eFile, eBoth |
-| `LogCapture` / `ScopedLogCapture` | Producer timestamp + numeric thread id for async `%x` / `%t` |
 
 ## Macros
 
@@ -31,7 +30,7 @@ Macros are **statements** (for-init early-out). Disabled levels do not evaluate 
 | `%x` | Timestamp with milliseconds (`YYYY-MM-DD HH:MM:SS.mmm`) |
 | `%l` | Log level |
 | `%n` | Category name |
-| `%t` | Thread ID (`LogCapture` in async mode; otherwise the formatting thread) |
+| `%t` | Thread ID (formatting thread) |
 | `%v` | Message |
 | `%!` | Function name |
 | `%$` | File path |

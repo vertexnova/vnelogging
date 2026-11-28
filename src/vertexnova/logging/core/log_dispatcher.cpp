@@ -11,8 +11,6 @@
 
 #include "log_dispatcher.h"
 
-#include <future>
-
 namespace vne {  // Outer namespace
 namespace log {  // Inner namespace
 
@@ -32,33 +30,34 @@ void LogDispatcher::dispatch(const std::vector<std::unique_ptr<ILogSink>>& log_s
                              std::string message,
                              std::string file,
                              std::string function,
-                             uint32_t line,
-                             LogCapture capture) {
-    // Pointer to sinks is safe: AsyncLogger owns dispatcher + sinks; flush/stop
-    // drain the queue before sinks are destroyed.
-    log_queue_.push(LogTask::makeMessage(&log_sinks,
-                                         std::move(name),
-                                         level,
-                                         time_stamp_type,
-                                         std::move(message),
-                                         std::move(file),
-                                         std::move(function),
-                                         line,
-                                         std::move(capture)));
+                             uint32_t line) {
+    // Move strings into the lambda capture to avoid copies
+    log_queue_.push([&log_sinks,
+                     name = std::move(name),
+                     level,
+                     time_stamp_type,
+                     message = std::move(message),
+                     file = std::move(file),
+                     function = std::move(function),
+                     line] {
+        for (auto& sink : log_sinks) {
+            sink->log(name, level, time_stamp_type, message, file, function, line);
+        }
+    });
 }
 
 void LogDispatcher::flush(const std::vector<std::unique_ptr<ILogSink>>& log_sinks) {
-    auto promise = std::make_shared<std::promise<void>>();
-    auto future = promise->get_future();
-    log_queue_.push(LogTask::makeFlush(&log_sinks, std::move(promise)));
-    future.wait();
+    log_queue_worker_.flush();
+    for (auto& sink : log_sinks) {
+        sink->flush();
+    }
 }
 
 void LogDispatcher::flush(const std::vector<std::unique_ptr<ILogSink>>& log_sinks, LogLevel level) {
-    auto promise = std::make_shared<std::promise<void>>();
-    auto future = promise->get_future();
-    log_queue_.push(LogTask::makeFlushLevel(&log_sinks, level, std::move(promise)));
-    future.wait();
+    log_queue_worker_.flush();
+    for (auto& sink : log_sinks) {
+        sink->flush(level);
+    }
 }
 
 }  // namespace log

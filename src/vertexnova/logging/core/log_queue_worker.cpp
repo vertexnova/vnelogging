@@ -29,31 +29,35 @@ LogQueueWorker::~LogQueueWorker() {
 }
 
 void LogQueueWorker::start() {
-    bool expected = false;
-    if (!running_.compare_exchange_strong(expected, true)) {
-        return;  // Already running
-    }
+    running_ = true;
     worker_thread_ = std::thread(&LogQueueWorker::run, this);
 }
 
 void LogQueueWorker::stop() {
-    if (!worker_thread_.joinable()) {
-        return;
+    running_ = false;
+    queue_.push([]() {});  // Push a dummy task to wake up the worker thread
+    if (worker_thread_.joinable()) {
+        worker_thread_.join();
     }
+}
 
-    // Stop marker: FIFO drain of everything enqueued before this task.
-    queue_.push(LogTask::makeStop());
-    worker_thread_.join();
+void LogQueueWorker::flush() {
+    while (!queue_.empty()) {
+        auto log_task = queue_.pop();
+        log_task();
+    }
 }
 
 void LogQueueWorker::run() {
-    while (running_.load(std::memory_order_acquire)) {
+    while (running_) {
+        // Drain multiple tasks at once to reduce lock contention
         auto batch = queue_.drain(kBatchSize);
 
+        // Execute all tasks in the batch
         for (auto& log_task : batch) {
-            log_task.run(&running_);
-            // Stop may have cleared running_; finish the batch so earlier
-            // co-drained tasks still execute, then the while-condition exits.
+            if (log_task) {
+                log_task();
+            }
         }
     }
 }

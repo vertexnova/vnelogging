@@ -24,7 +24,6 @@
  *
  * The LogQueueWorker class is responsible for managing a worker thread
  * that continuously processes log tasks from a LogQueue instance.
- * Only the worker thread ever executes queued tasks.
  */
 
 namespace vne::log {
@@ -61,10 +60,19 @@ class VNE_LOGGING_API LogQueueWorker {
     /**
      * @brief Stops the log queue worker thread.
      *
-     * Pushes a stop marker onto the queue so every task enqueued before
-     * the marker is drained by the worker, then joins the thread.
+     * This method stops the worker thread and waits for it to
+     * finish processing any remaining tasks.
      */
     void stop();
+
+    /**
+     * @brief Flushes all pending log tasks.
+     *
+     * This method processes all remaining log tasks in the queue.
+     * It should be called before stopping the worker if there are
+     * tasks that need to be processed immediately.
+     */
+    void flush();
 
    private:
     /**

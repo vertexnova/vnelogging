@@ -109,8 +109,8 @@ class VNE_LOGGING_API TimeStamp {
         , provider_(provider ? std::move(provider) : defaultProvider()) {}
 
     /**
-     * @brief Format a captured time_point with millisecond precision.
-     * @param tp The time point captured when the log was produced.
+     * @brief Format a time_point with millisecond precision.
+     * @param tp The time point to format.
      * @param type Local or UTC.
      * @return Formatted string "YYYY-MM-DD HH:MM:SS.mmm".
      */

@@ -5,22 +5,17 @@
 ### Features
 
 * Millisecond timestamps in `%x` (`YYYY-MM-DD HH:MM:SS.mmm`) for frame-level debugging
-* Async logs preserve producer thread ID (`%t`) and timestamp via `LogCapture`
 * Android console sink routes to logcat (`__android_log_write`)
 * Disabled log levels skip argument evaluation (`VNE_LOG_DEBUG << expensive()` is free when disabled)
 * `VNE_LOG_FATAL` flushes every registered logger after writing the line
 * `Logging::defaultLogFilePath(filename)` builds a path under the platform/app log directory
 * `configureLogger` resolves an empty `file_path` via `defaultLogFilePath("vne.log")` when a file sink is requested
 * Example `07_engine_compat_logging` mirrors vnerhi/vnegfx console init (no consumer API break)
-* `LogCapture` stores a numeric thread id (no per-log `std::string` copy on the async enqueue path)
-* Async queue uses concrete `LogTask` messages (hot path no longer type-erases through `std::function`)
 
 ### Bug Fixes
 
 * Emscripten / release-please Web builds use static `.a` (shared installed `.so` and failed the `.wasm`/`.a`/`.js` check)
 * Windows release-please no longer pins `Visual Studio 17 2022` (`windows-latest` ships VS 2026 only)
-* Async `flush()` no longer races the worker or hangs on empty-queue TOCTOU
-* Async `stop()` / `shutdown()` drains all pending messages (no silent drops)
 * `Logging::getLogger` returns `nullptr` before `initialize` instead of crashing
 * `configureLogger` is idempotent: build-then-publish via `LogManager::replaceLogger` (no empty-logger window, no duplicate sinks)
 * Log / flush levels are atomic for safe runtime changes from a UI thread
@@ -39,7 +34,7 @@
 
 * README "Built for real-time 3D apps" section
 * Known limitations in Troubleshooting; flush/shutdown guidance in Best Practices
-* Wiki + examples README updated for examples 06/07, platform paths, `%n` = category, async flush markers
+* Wiki + examples README updated for examples 06/07, platform paths, `%n` = category
 * Fixed stale `%c` pattern (not a token) in User Guide and `01_hello_logging`
 
 ## [1.3.3](https://github.com/vertexnova/vnelogging/compare/v1.3.2...v1.3.3) (2026-11-05)

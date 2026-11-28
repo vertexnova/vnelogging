@@ -13,15 +13,23 @@
 #include "vertexnova/logging/core/log_level.h"
 
 #include <gtest/gtest.h>
-#include <gmock/gmock.h>
 #include <string>
 #include <ctime>
 #include <chrono>
 #include <iomanip>
 #include <sstream>
-#include <regex>
 
-class LogFormatterTest : public ::testing::Test {};
+class LogFormatterTest : public ::testing::Test {
+   protected:
+    std::string getCurrentTime() const {
+        auto now = std::chrono::system_clock::now();
+        auto now_c = std::chrono::system_clock::to_time_t(now);
+        std::tm* ptm = std::localtime(&now_c);
+        std::ostringstream oss;
+        oss << std::put_time(ptm, "%Y-%m-%d %H:%M:%S");
+        return oss.str();
+    }
+};
 
 TEST_F(LogFormatterTest, FormatTimestamp) {
     std::string format = "%x";
@@ -35,23 +43,10 @@ TEST_F(LogFormatterTest, FormatTimestamp) {
 
     std::string formatted =
         vne::log::LogFormatter::format(logger_name, log_level, time_stamp_type, message, file, function, line, format);
-    // YYYY-MM-DD HH:MM:SS.mmm
-    EXPECT_TRUE(std::regex_match(formatted, std::regex(R"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})")))
-        << "formatted='" << formatted << "'";
-}
-
-TEST_F(LogFormatterTest, FormatTimestampUsesLogCapture) {
-    using namespace std::chrono;
-    vne::log::LogCapture capture;
-    capture.time_point = system_clock::from_time_t(1592229296) + milliseconds(123);
-    capture.thread_id = 42;
-    capture.time_stamp_type = vne::log::TimeStampType::eUtc;
-
-    vne::log::ScopedLogCapture guard(capture);
-    std::string formatted = vne::log::LogFormatter::format(
-        "cat", vne::log::LogLevel::eInfo, vne::log::TimeStampType::eUtc, "msg", "f", "fn", 1, "%x %t");
-    EXPECT_TRUE(formatted.ends_with(" Thread-42"));
-    EXPECT_NE(formatted.find(".123 "), std::string::npos);
+    // %x includes milliseconds: YYYY-MM-DD HH:MM:SS.mmm
+    EXPECT_EQ(formatted.size(), getCurrentTime().size() + 4u);
+    EXPECT_EQ(formatted.substr(0, getCurrentTime().size()), getCurrentTime());
+    EXPECT_EQ(formatted[getCurrentTime().size()], '.');
 }
 
 TEST_F(LogFormatterTest, FormatLoggerName) {
@@ -171,11 +166,11 @@ TEST_F(LogFormatterTest, FormatComplex) {
 
     std::string formatted =
         vne::log::LogFormatter::format(logger_name, log_level, time_stamp_type, message, file, function, line, format);
-    EXPECT_TRUE(std::regex_match(
-        formatted,
-        std::regex(
-            R"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[INFO\] \[TestLogger\] \[TestFile\] \[TestFunction\] Test message:42)")))
-        << "formatted='" << formatted << "'";
+    const std::string suffix = " [INFO] [TestLogger] [TestFile] [TestFunction] Test message:42";
+    ASSERT_GT(formatted.size(), suffix.size());
+    EXPECT_EQ(formatted.substr(formatted.size() - suffix.size()), suffix);
+    EXPECT_EQ(formatted.substr(0, getCurrentTime().size()), getCurrentTime());
+    EXPECT_EQ(formatted[getCurrentTime().size()], '.');
 }
 
 TEST_F(LogFormatterTest, FormatUnknown) {

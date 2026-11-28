@@ -11,67 +11,28 @@
 
 #include "log_formatter.h"
 
-#include <mutex>
 #include <sstream>
+#include <iostream>
+#include <thread>
+#include <mutex>
+#include <map>
 
 namespace vne {  // Outer namespace
 namespace log {  // Inner namespace
+std::string LogFormatter::getThreadID() {
+    // Use thread_local to cache the thread ID string per thread - no mutex needed for reads
+    thread_local std::string s_cached_id;
 
-namespace {
+    if (s_cached_id.empty()) {
+        // Only lock when assigning a new ID (once per thread)
+        static std::mutex s_id_mutex;
+        static int s_next_id = 1;
 
-struct ThreadIdState {
-    std::uint32_t id = 0;
-    std::string label;
-};
-
-ThreadIdState& threadIdState() {
-    thread_local ThreadIdState s_state;
-    return s_state;
-}
-
-}  // namespace
-
-LogCapture*& LogFormatter::currentCapture() {
-    thread_local LogCapture* s_capture = nullptr;
-    return s_capture;
-}
-
-ScopedLogCapture::ScopedLogCapture(LogCapture capture)
-    : capture_(std::move(capture))
-    , previous_(LogFormatter::currentCapture()) {
-    // Point TLS at our stack-owned copy for the guard's lifetime.
-    LogFormatter::currentCapture() = &capture_;
-}
-
-ScopedLogCapture::~ScopedLogCapture() {
-    LogFormatter::currentCapture() = previous_;
-}
-
-std::uint32_t LogFormatter::getThreadIdNumber() {
-    ThreadIdState& state = threadIdState();
-    if (state.id != 0) {
-        return state.id;
+        std::lock_guard<std::mutex> lock(s_id_mutex);
+        s_cached_id = "Thread-" + std::to_string(s_next_id++);
     }
 
-    static std::mutex s_id_mutex;
-    static std::uint32_t s_next_id = 1;
-    std::lock_guard<std::mutex> lock(s_id_mutex);
-    // TLS is per-thread; lock only serializes the global counter.
-    state.id = s_next_id++;
-    state.label = "Thread-" + std::to_string(state.id);
-    return state.id;
-}
-
-const std::string& LogFormatter::getThreadID() {
-    getThreadIdNumber();
-    return threadIdState().label;
-}
-
-std::string LogFormatter::formatThreadId(std::uint32_t id) {
-    if (id == 0) {
-        return getThreadID();
-    }
-    return "Thread-" + std::to_string(id);
+    return s_cached_id;
 }
 
 std::string LogFormatter::format(const std::string& name,
@@ -82,18 +43,13 @@ std::string LogFormatter::format(const std::string& name,
                                  const std::string& function,
                                  uint32_t line,
                                  const std::string& format) {
-    const LogCapture* capture = currentCapture();
-
     std::ostringstream message_stream;
     for (size_t i = 0; i < format.length(); ++i) {
         if (format[i] == '%' && i + 1 < format.length()) {
             switch (format[i + 1]) {
-                case 'x': {  // Timestamp (with milliseconds)
-                    if (capture) {
-                        message_stream << TimeStamp::formatTimePoint(capture->time_point, capture->time_stamp_type);
-                    } else {
-                        message_stream << TimeStamp::formatTimePoint(std::chrono::system_clock::now(), time_stamp_type);
-                    }
+                case 'x': {  // Timestamp
+                    TimeStamp time_stamp(time_stamp_type);
+                    message_stream << time_stamp.getTimeStamp();
                     i++;  // Skip next character
                 } break;
                 case 'n':  // Log category
@@ -105,11 +61,7 @@ std::string LogFormatter::format(const std::string& name,
                     i++;  // Skip next character
                     break;
                 case 't':  // Thread ID
-                    if (capture && capture->thread_id != 0) {
-                        message_stream << formatThreadId(capture->thread_id);
-                    } else {
-                        message_stream << getThreadID();
-                    }
+                    message_stream << getThreadID();
                     i++;  // Skip next character
                     break;
                 case '$':  // file name

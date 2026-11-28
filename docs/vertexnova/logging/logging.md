@@ -169,7 +169,7 @@ Handles message formatting according to patterns.
 | `%l` | Log level | `INFO`, `DEBUG`, `ERROR` |
 | `%n` | Category name | `myapp`, `vne.rhi.vulkan` |
 | `%v` | Message | The log message content |
-| `%t` | Thread ID (async: producer via `LogCapture`) | numeric id string |
+| `%t` | Thread ID | formatting thread id string |
 | `%$` | File name | `main.cpp` |
 | `%!` | Function name | `main`, `initialize` |
 | `%#` | Line number | `42` |
@@ -225,8 +225,7 @@ Routes messages to appropriate sinks.
 **Features:**
 
 - Multi-sink support
-- `LogCapture` installed on the worker for producer `%x` / `%t`
-- `flush()` via promise marker (FIFO barrier; worker-only sink flush)
+- Queue drain then sink flush on `flush()`
 
 ## Log Levels
 

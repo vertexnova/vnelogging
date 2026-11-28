@@ -97,7 +97,7 @@ vne::log::Logging::shutdown();              // drain, close, unregister — call
 | `%x` | Timestamp with milliseconds (`YYYY-MM-DD HH:MM:SS.mmm`) |
 | `%l` | Log level (`INFO`, `DEBUG`, …) |
 | `%n` | **Category** (from `CREATE_VNE_LOGGER_CATEGORY` / macro category arg) |
-| `%t` | Thread ID (async: producer thread via `LogCapture`) |
+| `%t` | Thread ID (formatting thread) |
 | `%v` | Message |
 | `%$` | Source file |
 | `%!` | Function name |

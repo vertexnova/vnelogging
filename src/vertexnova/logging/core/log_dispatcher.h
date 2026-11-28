@@ -15,7 +15,6 @@
 #include "log_sink.h"
 #include "log_queue.h"
 #include "log_queue_worker.h"
-#include "log_formatter.h"
 
 #include <memory>
 #include <vector>
@@ -64,9 +63,6 @@ class VNE_LOGGING_API LogDispatcher {
      * @param file The file name where the log was generated.
      * @param function The function name where the log was generated.
      * @param line The line number where the log was generated.
-     * @param capture Optional producer snapshot (time + thread ID) so `%x` / `%t`
-     *                reflect the calling thread rather than the worker. Pass an
-     *                empty LogCapture{} only when those tokens are unused.
      *
      * @note Parameters are taken by value to enable move semantics for better performance.
      */
@@ -77,8 +73,7 @@ class VNE_LOGGING_API LogDispatcher {
                   std::string message,
                   std::string file,
                   std::string function,
-                  uint32_t line,
-                  LogCapture capture = {});
+                  uint32_t line);
 
     /**
      * @brief Drains the queue and fully flushes every sink.

@@ -10,102 +10,102 @@
  */
 
 #include <gtest/gtest.h>
-
-#include "vertexnova/logging/core/log_queue.h"
-
-#include <atomic>
 #include <thread>
+#include <atomic>
+#include "vertexnova/logging/core/log_queue.h"
 
 using namespace vne;
 
 class LogQueueTest : public ::testing::Test {
    protected:
-    log::LogTask createLogTask(std::atomic<int>& counter, int id) {
-        return log::LogTask::makeInvoke([&counter, id]() {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    // Utility function to simulate a logging task that modifies a shared atomic variable
+    std::function<void()> createLogTask(std::atomic<int>& counter, int id) {
+        return [&counter, id]() {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
             counter += id;
-        });
+        };
     }
 
+   protected:
     log::LogQueue log_queue_;
 };
+
+TEST_F(LogQueueTest, TestPushAndPop) {
+    std::atomic<int> counter(0);
+
+    auto log_task1 = createLogTask(counter, 1);
+    auto log_task2 = createLogTask(counter, 2);
+
+    // Test push
+    log_queue_.push(log_task1);
+    log_queue_.push(log_task2);
+
+    // Test empty
+    ASSERT_FALSE(log_queue_.empty());
+
+    // Test pop and execute tasks
+    auto popped_task1 = log_queue_.pop();
+    auto popped_task2 = log_queue_.pop();
+
+    popped_task1();
+    popped_task2();
+
+    // Ensure the tasks were executed correctly by checking the counter value
+    ASSERT_EQ(counter.load(), 3);
+
+    // Test empty after popping all tasks
+    ASSERT_TRUE(log_queue_.empty());
+}
 
 TEST_F(LogQueueTest, TestEmptyInitially) {
     ASSERT_TRUE(log_queue_.empty());
 }
 
-TEST_F(LogQueueTest, TestPushAndDrain) {
-    std::atomic<int> counter(0);
-
-    log_queue_.push(createLogTask(counter, 1));
-    log_queue_.push(createLogTask(counter, 2));
-
-    ASSERT_FALSE(log_queue_.empty());
-
-    auto batch = log_queue_.drain();
-    ASSERT_EQ(batch.size(), 2u);
-
-    for (auto& task : batch) {
-        task.run();
-    }
-
-    ASSERT_EQ(counter.load(), 3);
-    ASSERT_TRUE(log_queue_.empty());
-}
-
-TEST_F(LogQueueTest, TestDrainBlocksWhenEmpty) {
+TEST_F(LogQueueTest, TestPopBlocksWhenEmpty) {
     std::atomic<int> counter(0);
     auto log_task = createLogTask(counter, 1);
 
     std::thread t([&]() {
-        auto batch = log_queue_.drain();
-        ASSERT_EQ(batch.size(), 1u);
-        batch[0].run();
+        // This will block until a task is pushed
+        auto popped_task = log_queue_.pop();
+        popped_task();
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
     ASSERT_TRUE(log_queue_.empty());
 
-    log_queue_.push(std::move(log_task));
+    log_queue_.push(log_task);
 
     t.join();
     ASSERT_TRUE(log_queue_.empty());
     ASSERT_EQ(counter.load(), 1);
 }
 
-TEST_F(LogQueueTest, TestConcurrentPushAndDrain) {
+TEST_F(LogQueueTest, TestConcurrentPushAndPop) {
     std::atomic<int> counter(0);
-    constexpr int kProducers = 4;
-    constexpr int kTasksPerProducer = 25;
 
-    std::vector<std::thread> producers;
-    producers.reserve(kProducers);
-    for (int p = 0; p < kProducers; ++p) {
-        producers.emplace_back([&, p]() {
-            for (int i = 0; i < kTasksPerProducer; ++i) {
-                log_queue_.push(createLogTask(counter, 1));
-                (void)p;
-            }
-        });
-    }
+    auto log_task1 = createLogTask(counter, 1);
+    auto log_task2 = createLogTask(counter, 2);
 
-    std::atomic<int> drained(0);
-    const int total = kProducers * kTasksPerProducer;
-    std::thread consumer([&]() {
-        while (drained.load() < total) {
-            auto batch = log_queue_.drain();
-            for (auto& task : batch) {
-                task.run();
-                drained.fetch_add(1);
-            }
-        }
+    std::thread t1([&]() { log_queue_.push(log_task1); });
+
+    std::thread t2([&]() { log_queue_.push(log_task2); });
+
+    std::thread t3([&]() {
+        auto popped_task1 = log_queue_.pop();
+        popped_task1();
     });
 
-    for (auto& t : producers) {
-        t.join();
-    }
-    consumer.join();
+    std::thread t4([&]() {
+        auto popped_task2 = log_queue_.pop();
+        popped_task2();
+    });
 
-    ASSERT_EQ(counter.load(), total);
+    t1.join();
+    t2.join();
+    t3.join();
+    t4.join();
+
     ASSERT_TRUE(log_queue_.empty());
+    ASSERT_EQ(counter.load(), 3);
 }

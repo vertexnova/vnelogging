@@ -48,7 +48,7 @@ Sync vs async latency and throughput.
 
 ### 05_multithreaded — Concurrent Logging
 
-Several threads logging at once; thread IDs via `%t` (async uses `LogCapture`).
+Several threads logging at once; thread IDs via `%t`.
 
 **Run:** `./build/bin/05_Multithreaded`
 
