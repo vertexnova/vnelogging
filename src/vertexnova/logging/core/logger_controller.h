@@ -92,7 +92,7 @@ class VNE_LOGGING_API LoggerController {
      * @return The removed logger, or nullptr if missing or already replaced.
      */
     static std::shared_ptr<ILogger> unregisterLogger(std::string_view logger_name,
-                                                    const std::shared_ptr<ILogger>& expected);
+                                                     const std::shared_ptr<ILogger>& expected);
 
     /**
      * @brief Unregisters all registered loggers.
