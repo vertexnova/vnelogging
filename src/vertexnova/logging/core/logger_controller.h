@@ -50,9 +50,7 @@ struct TransparentStringHash {
         return std::hash<std::string_view>{}(s);
     }
 
-    [[nodiscard]] std::size_t operator()(const char* s) const noexcept {
-        return std::hash<std::string_view>{}(s);
-    }
+    [[nodiscard]] std::size_t operator()(const char* s) const noexcept { return std::hash<std::string_view>{}(s); }
 };
 
 /**
@@ -125,8 +123,7 @@ class VNE_LOGGING_API LoggerController {
    private:
     LoggerController() = delete;
 
-    using Registry =
-        std::unordered_map<std::string, std::shared_ptr<ILogger>, TransparentStringHash, std::equal_to<>>;
+    using Registry = std::unordered_map<std::string, std::shared_ptr<ILogger>, TransparentStringHash, std::equal_to<>>;
 
     static Registry& getRegistry();
     static std::shared_mutex& getMutex();

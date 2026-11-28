@@ -374,17 +374,16 @@ class VNE_LOGGING_API Logging {
  * @param CATEGORY The category for the log message.
  * @param LEVEL The severity level to log at.
  */
-#define VNE_LOG_IMPL(LOGGER, CATEGORY, LEVEL)                                                 \
-    for (auto vne_log_ptr_ = ::vne::log::LoggerController::getLoggerIfEnabled(LOGGER, LEVEL); \
-         vne_log_ptr_;                                                                        \
-         vne_log_ptr_.reset())                                                                \
-        ::vne::log::LogStream(std::move(vne_log_ptr_),                                        \
-                              CATEGORY,                                                       \
-                              LEVEL,                                                          \
-                              ::vne::log::TimeStampType::eLocal,                              \
-                              __FILE__,                                                       \
-                              VNE_FUNCTION_NAME,                                              \
-                              __LINE__)
+#define VNE_LOG_IMPL(LOGGER, CATEGORY, LEVEL)                                                               \
+    for (auto vne_log_ptr_ = ::vne::log::LoggerController::getLoggerIfEnabled(LOGGER, LEVEL); vne_log_ptr_; \
+         vne_log_ptr_.reset())                                                                              \
+    ::vne::log::LogStream(std::move(vne_log_ptr_),                                                          \
+                          CATEGORY,                                                                         \
+                          LEVEL,                                                                            \
+                          ::vne::log::TimeStampType::eLocal,                                                \
+                          __FILE__,                                                                         \
+                          VNE_FUNCTION_NAME,                                                                \
+                          __LINE__)
 
 // Logger + Category macros (LC = Logger + Category)
 #define VNE_LOG_TRACE_LC(LOGGER, CATEGORY) VNE_LOG_IMPL(LOGGER, CATEGORY, ::vne::log::LogLevel::eTrace)

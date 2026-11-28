@@ -158,7 +158,7 @@ class VNE_LOGGING_API LogManager final {
     void finalize();
 
    private:
-    mutable std::mutex mutex_;  //!< Protects logger maps.
+    mutable std::mutex mutex_;                                           //!< Protects logger maps.
     std::unordered_map<std::string, std::shared_ptr<ILogger>> loggers_;  //!< Registry of logger instances by name.
 };
 

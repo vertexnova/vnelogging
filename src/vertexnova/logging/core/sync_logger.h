@@ -128,11 +128,11 @@ class VNE_LOGGING_API SyncLogger : public ILogger {
     [[nodiscard]] LogLevel getFlushLevel() const override;
 
    private:
-    std::string logger_name_;                                    //!< Name of the logger.
-    std::atomic<LogLevel> current_log_level_{LogLevel::eInfo};   //!< Current log level.
-    std::atomic<LogLevel> flush_level_{LogLevel::eError};        //!< Flush level (default: ERROR).
-    std::vector<std::unique_ptr<ILogSink>> log_sinks_;           //!< Collection of sinks.
-    std::mutex mutex_;                                           //!< Mutex for thread safety.
+    std::string logger_name_;                                   //!< Name of the logger.
+    std::atomic<LogLevel> current_log_level_{LogLevel::eInfo};  //!< Current log level.
+    std::atomic<LogLevel> flush_level_{LogLevel::eError};       //!< Flush level (default: ERROR).
+    std::vector<std::unique_ptr<ILogSink>> log_sinks_;          //!< Collection of sinks.
+    std::mutex mutex_;                                          //!< Mutex for thread safety.
 };
 
 }  // namespace vne::log
