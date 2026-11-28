@@ -95,7 +95,15 @@ XCODE_REQUESTED=false
 if [[ "$GENERATE_XCODE" == true || "$XCODE_ONLY" == true || "$ACTION" == xcode ]]; then
     XCODE_REQUESTED=true
 fi
-resolve_tests_and_examples "$LIBRARY_ONLY" "$WITH_DEV" "$XCODE_REQUESTED" "$NO_TESTS" "$NO_EXAMPLES"
+# Pass ide_project=false so -xcode does not enable tests; suite is disabled for iOS in
+# tests/CMakeLists.txt. Still turn examples on for IDE workflows unless opted out.
+resolve_tests_and_examples "$LIBRARY_ONLY" "$WITH_DEV" false "$NO_TESTS" "$NO_EXAMPLES"
+if [[ "$XCODE_REQUESTED" == true && "$LIBRARY_ONLY" != true && "$NO_EXAMPLES" != true ]]; then
+    WITH_EXAMPLES=true
+fi
+if [[ "$WITH_TESTS" == true ]]; then
+    die "Runnable tests are not registered for iOS (tests/CMakeLists.txt disables the suite). Omit --with-tests/--dev and do not use -a test."
+fi
 validate_lib_type "$LIB_TYPE"
 
 #------------------------------------------------------------------------------
@@ -178,12 +186,7 @@ case "$ACTION" in
         cmake_configure "$XCODE_DIR" Xcode "${CMAKE_ARGS[@]}"
         ;;
     test)
-        if [[ "$WITH_TESTS" != true ]]; then
-            die "Tests are disabled. Reconfigure with --with-tests or --dev (or -xcode without --library-only)."
-        fi
-        cmake_configure "$BUILD_DIR" Xcode "${CMAKE_ARGS[@]}"
-        xcode_build "$BUILD_DIR" "$(xcode_configuration "$BUILD_TYPE")" "$SDK"
-        run_ctest "$BUILD_DIR" -C "$BUILD_TYPE"
+        die "Runnable tests are not registered for iOS (tests/CMakeLists.txt disables the suite)."
         ;;
     *)
         log_error "Unknown action: $ACTION"

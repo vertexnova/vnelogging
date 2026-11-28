@@ -281,11 +281,15 @@ cmake_build() {
 }
 
 # run_ctest <build-dir> [ctest arg]...
+# Runs from inside build_dir (subshell) so CMake 3.19+ works without --test-dir (3.20+).
 run_ctest() {
     local build_dir="$1"
     shift
     echo "Running tests with CTest in: ${build_dir}"
-    ctest --test-dir "$build_dir" "$@" --output-on-failure
+    (
+        cd "$build_dir"
+        ctest "$@" --output-on-failure
+    )
 }
 
 # xcode_build <build-dir> <configuration> [sdk]   (uses JOBS)

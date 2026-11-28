@@ -90,6 +90,9 @@ done
 # Always static for Emscripten (.a).
 LIB_TYPE="static"
 resolve_tests_and_examples "$LIBRARY_ONLY" "$WITH_DEV" false "$NO_TESTS" "$NO_EXAMPLES"
+if [[ "$WITH_TESTS" == true ]]; then
+    die "Runnable tests are not registered for WebAssembly (tests/CMakeLists.txt disables the suite). Omit --with-tests/--dev and do not use -a test."
+fi
 
 #------------------------------------------------------------------------------
 # Environment checks
@@ -185,19 +188,9 @@ case "$ACTION" in
     configure_and_build)
         run_configure
         run_build
-        if [[ "$WITH_TESTS" == true ]]; then
-            run_ctest "$BUILD_DIR" --timeout 300
-        fi
         ;;
     test)
-        if [[ "$WITH_TESTS" != true ]]; then
-            die "Tests are disabled. Reconfigure with --with-tests or --dev."
-        fi
-        if [[ ! -d "$BUILD_DIR" ]]; then
-            run_configure
-            run_build
-        fi
-        run_ctest "$BUILD_DIR" --timeout 300
+        die "Runnable tests are not registered for WebAssembly (tests/CMakeLists.txt disables the suite)."
         ;;
     *)
         log_error "Unknown action: $ACTION"

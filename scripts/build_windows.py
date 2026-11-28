@@ -60,7 +60,9 @@ def find_visual_studio() -> Optional[str]:
 
 def get_compiler_version() -> str:
     try:
-        result = subprocess.run(["cl"], capture_output=True, text=True, stderr=subprocess.STDOUT)
+        result = subprocess.run(
+            ["cl"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
         match = re.search(r"Version (\d+\.\d+\.\d+)", result.stdout or "")
         if match:
             return match.group(1)
@@ -120,10 +122,8 @@ def interactive_mode(config: BuildConfig):
     print("\nSelect Action:\n1) Configure only\n2) Configure and build (default)\n3) Configure, build, and test")
     action_choice = input("Enter choice (1-3) [2]: ").strip()
     config.action = {"1": "configure", "3": "test"}.get(action_choice, "configure_and_build")
-    if input("\nEnable tests? (y/N): ").strip().lower() == "y":
-        config.with_tests = True
-    if input("Enable examples? (y/N): ").strip().lower() == "y":
-        config.with_examples = True
+    config.with_tests = input("\nEnable tests? (y/N): ").strip().lower() == "y"
+    config.with_examples = input("Enable examples? (y/N): ").strip().lower() == "y"
     if input("\nClean build directory before starting? (y/N): ").strip().lower() == "y":
         config.clean_build = True
     jobs_input = input(f"Number of parallel jobs (default: {config.jobs}): ").strip()

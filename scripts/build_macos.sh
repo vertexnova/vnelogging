@@ -105,8 +105,8 @@ if [[ "$INTERACTIVE_MODE" == true ]]; then
     ask_build_type
     ask_lib_type
     ask_action
-    if ask_yes_no "Enable examples?" N; then WITH_EXAMPLES=true; fi
-    if ask_yes_no "Enable tests?" N; then WITH_TESTS=true; fi
+    if ask_yes_no "Enable examples?" N; then WITH_EXAMPLES=true; else WITH_EXAMPLES=false; fi
+    if ask_yes_no "Enable tests?" N; then WITH_TESTS=true; else WITH_TESTS=false; fi
 fi
 
 #------------------------------------------------------------------------------

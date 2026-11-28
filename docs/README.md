@@ -21,7 +21,7 @@ Or use the script:
 ./scripts/tools/generate-docs.sh --api-only
 ```
 
-Documentation will be available at `build/docs/docs/html/index.html` (script default build dir).
+Documentation will be available at `build/docs/docs/html/index.html` (script default: `-B build/docs`, Doxygen `OUTPUT_DIRECTORY` + `html/`).
 
 ## Requirements
 

@@ -62,8 +62,8 @@ interactive_mode() {
     ask_lib_type
     ask_action
     echo ""
-    if ask_yes_no "Enable tests?" N; then WITH_TESTS=true; fi
-    if ask_yes_no "Enable examples?" N; then WITH_EXAMPLES=true; fi
+    if ask_yes_no "Enable tests?" N; then WITH_TESTS=true; else WITH_TESTS=false; fi
+    if ask_yes_no "Enable examples?" N; then WITH_EXAMPLES=true; else WITH_EXAMPLES=false; fi
     if ask_yes_no "Clean build directory before starting?" N; then CLEAN=true; fi
     local reply
     read -r -p "Number of parallel jobs (default: $JOBS): " reply

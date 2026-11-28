@@ -51,7 +51,7 @@ def find_source_files(folder_path: Path, extensions: tuple[str, ...] = CPP_EXTEN
     for root, dirs, files in os.walk(Path(folder_path).resolve(), topdown=True):
         dirs[:] = [d for d in dirs if d not in EXCLUDE_DIRS]
         for f in files:
-            if f.endswith(extensions):
+            if f.lower().endswith(extensions):
                 source_files.append(str(Path(root) / f))
     return source_files
 
