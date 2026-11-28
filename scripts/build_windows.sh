@@ -242,6 +242,8 @@ build_cmake_command() {
   args+=("cmake")
   # Do not hardcode "Visual Studio 17 2022" — GitHub windows-latest and local
   # installs may only have VS 2026. CMake selects the newest installed VS.
+  # Ignore any non-Visual-Studio CMAKE_GENERATOR override (e.g. Ninja) since
+  # -A x64 requires a Visual Studio generator.
   args+=("-A" "x64")
   args+=("-DCMAKE_BUILD_TYPE=$BUILD_TYPE")
   args+=("-DCMAKE_C_COMPILER=cl")
@@ -249,7 +251,12 @@ build_cmake_command() {
   args+=("-DBUILD_TESTS=ON")
   args+=("-DVNE_LOGGING_LIB_TYPE=$LIB_TYPE")
   args+=("$PROJECT_ROOT")
-  "${args[@]}"
+  (
+    if [[ -n "${CMAKE_GENERATOR:-}" && "${CMAKE_GENERATOR}" != "Visual Studio "* ]]; then
+      unset CMAKE_GENERATOR
+    fi
+    "${args[@]}"
+  )
   return $?
 }
 
