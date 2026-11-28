@@ -49,7 +49,8 @@ struct VNE_LOGGING_API LogTask {
     std::uint32_t line = 0;
     LogCapture capture{};
     std::shared_ptr<std::promise<void>> completion;
-    std::function<void()> invoke;
+    // Heap only for test/control Invoke tasks — Message/Flush/Stop stay free of std::function.
+    std::unique_ptr<std::function<void()>> invoke;
 
     static LogTask makeMessage(const std::vector<std::unique_ptr<ILogSink>>* log_sinks,
                                std::string category_name,
@@ -103,7 +104,7 @@ struct VNE_LOGGING_API LogTask {
     static LogTask makeInvoke(std::function<void()> fn) {
         LogTask task;
         task.type = Type::Invoke;
-        task.invoke = std::move(fn);
+        task.invoke = std::make_unique<std::function<void()>>(std::move(fn));
         return task;
     }
 
@@ -115,8 +116,8 @@ struct VNE_LOGGING_API LogTask {
                 }
                 break;
             case Type::Invoke:
-                if (invoke) {
-                    invoke();
+                if (invoke && *invoke) {
+                    (*invoke)();
                 }
                 break;
             case Type::Message:
