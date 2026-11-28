@@ -265,7 +265,10 @@ jobs:
 
       - name: Generate Coverage Report
         run: |
-          lcov --capture --directory build/shared/Debug --output-file coverage.info --ignore-errors mismatch,unused
+          # GCC 15 / libstdc++ can emit negative or inconsistent hit counts in
+          # system headers (e.g. gthr-default.h); ignore those for capture.
+          lcov --capture --directory build/shared/Debug --output-file coverage.info \
+            --ignore-errors mismatch,unused,negative,inconsistent
           lcov --remove coverage.info \
             '/usr/*' \
             '*/tests/*' \
@@ -274,8 +277,8 @@ jobs:
             '*/_deps/*' \
             '*/googletest/*' \
             '*/googlemock/*' \
-            --output-file coverage.info --ignore-errors mismatch,unused
-          lcov --list coverage.info --ignore-errors mismatch,unused
+            --output-file coverage.info --ignore-errors mismatch,unused,negative,inconsistent
+          lcov --list coverage.info --ignore-errors mismatch,unused,negative,inconsistent
 
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v5
