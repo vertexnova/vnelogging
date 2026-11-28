@@ -30,8 +30,6 @@
 #include <filesystem>
 #endif
 
-namespace vne::log {
-
 namespace {
 
 //==============================================================================
@@ -108,6 +106,8 @@ std::mutex& loggingMutex() {
 }
 
 }  // namespace
+
+namespace vne::log {
 
 //==============================================================================
 // Static member initialization
