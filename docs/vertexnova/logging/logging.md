@@ -147,7 +147,7 @@ Console output sink with color support.
 
 #### `FileLogSink`
 
-File output sink with rotation support.
+File output sink. Arrange log rotation externally if needed.
 
 **Features:**
 

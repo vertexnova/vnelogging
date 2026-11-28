@@ -10,8 +10,10 @@
  */
 
 #include <gtest/gtest.h>
-#include <thread>
 #include <atomic>
+#include <chrono>
+#include <future>
+#include <thread>
 #include "vertexnova/logging/core/log_queue_worker.h"
 
 using namespace vne;
@@ -105,4 +107,76 @@ TEST_F(LogQueueWorkerTest, TestConcurrentStartAndStop) {
 
     // Ensure no tasks are left in the queue
     ASSERT_TRUE(log_queue_.empty());
+}
+
+TEST_F(LogQueueWorkerTest, TestFlushWaitsForInFlightTask) {
+    std::promise<void> task_started;
+    std::promise<void> allow_finish;
+    auto allow_finish_future = allow_finish.get_future().share();
+
+    std::atomic<bool> task_finished{false};
+    std::atomic<bool> flush_returned{false};
+
+    worker_.start();
+
+    log_queue_.push([&]() {
+        task_started.set_value();
+        allow_finish_future.wait();
+        task_finished.store(true, std::memory_order_release);
+    });
+
+    // Wait until the worker has dequeued the task and is executing it (queue is now empty).
+    task_started.get_future().wait();
+    ASSERT_TRUE(log_queue_.empty());
+
+    std::thread flusher([&]() {
+        worker_.flush();
+        EXPECT_TRUE(task_finished.load(std::memory_order_acquire));
+        flush_returned.store(true, std::memory_order_release);
+    });
+
+    // flush() must remain blocked while the in-flight task is still running.
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_FALSE(flush_returned.load(std::memory_order_acquire));
+
+    allow_finish.set_value();
+    flusher.join();
+
+    EXPECT_TRUE(task_finished.load(std::memory_order_acquire));
+    EXPECT_TRUE(flush_returned.load(std::memory_order_acquire));
+
+    worker_.stop();
+}
+
+TEST_F(LogQueueWorkerTest, TestFlushConcurrentWithStop) {
+    std::promise<void> task_started;
+    std::promise<void> allow_finish;
+    auto allow_finish_future = allow_finish.get_future().share();
+
+    std::atomic<bool> task_finished{false};
+
+    worker_.start();
+
+    log_queue_.push([&]() {
+        task_started.set_value();
+        allow_finish_future.wait();
+        task_finished.store(true, std::memory_order_release);
+    });
+
+    task_started.get_future().wait();
+
+    std::thread stopper([&]() { worker_.stop(); });
+    std::thread flusher([&]() {
+        worker_.flush();
+        EXPECT_TRUE(task_finished.load(std::memory_order_acquire));
+    });
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    allow_finish.set_value();
+
+    flusher.join();
+    stopper.join();
+
+    EXPECT_TRUE(task_finished.load(std::memory_order_acquire));
+    EXPECT_TRUE(log_queue_.empty());
 }

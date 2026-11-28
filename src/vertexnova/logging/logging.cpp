@@ -156,8 +156,11 @@ void Logging::shutdown() {
         manager = std::move(s_log_manager);
         s_log_manager.reset();
     }
-    // ~LogManager calls finalize(); explicit finalize is also fine if already run.
-    manager.reset();
+    // Finalize while callers may still hold shared_ptrs to the manager so
+    // workers/files are cleaned even if destruction is deferred.
+    if (manager) {
+        manager->finalize();
+    }
 }
 
 void Logging::flush() {

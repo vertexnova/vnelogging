@@ -254,8 +254,10 @@ TEST_F(LoggingPathTest, DefaultLogFilePath_JoinsPlatformDirectory) {
 TEST_F(LoggingPathTest, DefaultLoggerConfig_DoesNotCreateDirectory) {
     // Point at a fresh path without calling setAppLogDirectory (which creates).
     // On desktop, defaultLoggerConfig only fills file_path as a hint.
+#if !defined(VNE_PLATFORM_ANDROID) && !defined(VNE_PLATFORM_VISIONOS) && !defined(VNE_PLATFORM_WEB)
     const std::string before = Logging::getPlatformSpecificLogDirectory();
     ASSERT_FALSE(before.empty());
+#endif
 
     LoggerConfig config = Logging::defaultLoggerConfig();
     EXPECT_EQ(config.sink, LogSinkType::eConsole);

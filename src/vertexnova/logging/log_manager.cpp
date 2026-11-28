@@ -50,6 +50,7 @@ std::shared_ptr<ILogger> LogManager::replaceLogger(std::shared_ptr<ILogger> logg
 
     const std::string name = logger->getName();
     std::shared_ptr<ILogger> previous;
+    std::shared_ptr<ILogger> controller_previous;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         auto it = loggers_.find(name);
@@ -59,10 +60,10 @@ std::shared_ptr<ILogger> LogManager::replaceLogger(std::shared_ptr<ILogger> logg
         } else {
             loggers_.emplace(name, logger);
         }
+        // Keep manager map and controller registry in lockstep under mutex_.
+        controller_previous = LoggerController::registerLogger(logger);
     }
 
-    // Publish to the macro lookup table. Returns any previous controller entry.
-    auto controller_previous = LoggerController::registerLogger(logger);
     auto to_flush = previous ? previous : controller_previous;
     if (to_flush && to_flush != logger) {
         to_flush->flush();
@@ -152,29 +153,29 @@ void LogManager::removeLogger(const std::string& logger_name) {
         }
         logger = std::move(it->second);
         loggers_.erase(it);
+        // Only drop the controller entry if it still refers to this logger.
+        LoggerController::unregisterLogger(logger_name, logger);
     }
-    auto controller_logger = LoggerController::unregisterLogger(logger_name);
-    auto to_flush = logger ? logger : controller_logger;
-    if (to_flush) {
-        to_flush->flush();
+    if (logger) {
+        logger->flush();
     }
 }
 
 void LogManager::finalize() {
-    // Snapshot under lock, then flush/unregister outside.
-    std::vector<std::pair<std::string, std::shared_ptr<ILogger>>> snapshot;
+    // Snapshot + conditional controller removal under lock; flush outside.
+    std::vector<std::shared_ptr<ILogger>> snapshot;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         snapshot.reserve(loggers_.size());
         for (auto& logger_pair : loggers_) {
-            snapshot.emplace_back(logger_pair.first, std::move(logger_pair.second));
+            LoggerController::unregisterLogger(logger_pair.first, logger_pair.second);
+            snapshot.push_back(std::move(logger_pair.second));
         }
         loggers_.clear();
     }
-    for (auto& logger_pair : snapshot) {
-        LoggerController::unregisterLogger(logger_pair.first);
-        if (logger_pair.second) {
-            logger_pair.second->flush();
+    for (auto& logger : snapshot) {
+        if (logger) {
+            logger->flush();
         }
     }
 }

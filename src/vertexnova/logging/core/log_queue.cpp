@@ -57,5 +57,23 @@ std::vector<std::function<void()>> LogQueue::drain(size_t max_items) {
 
     return batch;
 }
+
+std::vector<std::function<void()>> LogQueue::tryDrain(size_t max_items) {
+    std::lock_guard<std::mutex> lock(mutex_);
+
+    std::vector<std::function<void()>> batch;
+    if (queue_.empty()) {
+        return batch;
+    }
+
+    batch.reserve(std::min(max_items, queue_.size()));
+    while (!queue_.empty() && batch.size() < max_items) {
+        batch.push_back(std::move(queue_.front()));
+        queue_.pop();
+    }
+
+    return batch;
+}
+
 }  // namespace log
 }  // namespace vne

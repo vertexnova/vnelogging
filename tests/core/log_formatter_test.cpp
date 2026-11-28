@@ -14,22 +14,9 @@
 
 #include <gtest/gtest.h>
 #include <string>
-#include <ctime>
-#include <chrono>
-#include <iomanip>
-#include <sstream>
+#include <regex>
 
-class LogFormatterTest : public ::testing::Test {
-   protected:
-    std::string getCurrentTime() const {
-        auto now = std::chrono::system_clock::now();
-        auto now_c = std::chrono::system_clock::to_time_t(now);
-        std::tm* ptm = std::localtime(&now_c);
-        std::ostringstream oss;
-        oss << std::put_time(ptm, "%Y-%m-%d %H:%M:%S");
-        return oss.str();
-    }
-};
+class LogFormatterTest : public ::testing::Test {};
 
 TEST_F(LogFormatterTest, FormatTimestamp) {
     std::string format = "%x";
@@ -43,10 +30,9 @@ TEST_F(LogFormatterTest, FormatTimestamp) {
 
     std::string formatted =
         vne::log::LogFormatter::format(logger_name, log_level, time_stamp_type, message, file, function, line, format);
-    // %x includes milliseconds: YYYY-MM-DD HH:MM:SS.mmm
-    EXPECT_EQ(formatted.size(), getCurrentTime().size() + 4u);
-    EXPECT_EQ(formatted.substr(0, getCurrentTime().size()), getCurrentTime());
-    EXPECT_EQ(formatted[getCurrentTime().size()], '.');
+    // %x includes milliseconds: YYYY-MM-DD HH:MM:SS.mmm (no second clock read)
+    EXPECT_TRUE(std::regex_match(formatted, std::regex(R"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})")))
+        << "formatted='" << formatted << "'";
 }
 
 TEST_F(LogFormatterTest, FormatLoggerName) {
@@ -166,11 +152,11 @@ TEST_F(LogFormatterTest, FormatComplex) {
 
     std::string formatted =
         vne::log::LogFormatter::format(logger_name, log_level, time_stamp_type, message, file, function, line, format);
-    const std::string suffix = " [INFO] [TestLogger] [TestFile] [TestFunction] Test message:42";
-    ASSERT_GT(formatted.size(), suffix.size());
-    EXPECT_EQ(formatted.substr(formatted.size() - suffix.size()), suffix);
-    EXPECT_EQ(formatted.substr(0, getCurrentTime().size()), getCurrentTime());
-    EXPECT_EQ(formatted[getCurrentTime().size()], '.');
+    EXPECT_TRUE(std::regex_match(
+        formatted,
+        std::regex(
+            R"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[INFO\] \[TestLogger\] \[TestFile\] \[TestFunction\] Test message:42)")))
+        << "formatted='" << formatted << "'";
 }
 
 TEST_F(LogFormatterTest, FormatUnknown) {

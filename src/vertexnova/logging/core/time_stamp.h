@@ -116,8 +116,11 @@ class VNE_LOGGING_API TimeStamp {
      */
     [[nodiscard]] static std::string formatTimePoint(std::chrono::system_clock::time_point tp,
                                                      TimeStampType type = TimeStampType::eLocal) {
-        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(tp.time_since_epoch()) % 1000;
-        const std::time_t now_c = std::chrono::system_clock::to_time_t(tp);
+        // Floor to whole seconds so pre-epoch fractional times yield a positive
+        // millisecond remainder (e.g. -123ms → .877 on the previous second).
+        const auto boundary = std::chrono::floor<std::chrono::seconds>(tp);
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(tp - boundary);
+        const std::time_t now_c = std::chrono::system_clock::to_time_t(boundary);
 
         std::tm result{};
 #ifdef _WIN32

@@ -85,3 +85,13 @@ TEST(TimeStampTest, FormatTimePointIncludesMilliseconds) {
     EXPECT_EQ(local.substr(local.size() - 4), ".123");
     EXPECT_EQ(utc.size(), 23u);  // YYYY-MM-DD HH:MM:SS.mmm
 }
+
+TEST(TimeStampTest, FormatTimePointNegativeEpochOffset) {
+    using namespace std::chrono;
+    const auto before = system_clock::time_point{} - milliseconds(123);
+    const auto after = system_clock::time_point{} + milliseconds(123);
+    const std::string before_s = TimeStamp::formatTimePoint(before, TimeStampType::eUtc);
+    const std::string after_s = TimeStamp::formatTimePoint(after, TimeStampType::eUtc);
+    EXPECT_EQ(before_s.substr(before_s.size() - 4), ".877");
+    EXPECT_EQ(after_s.substr(after_s.size() - 4), ".123");
+}

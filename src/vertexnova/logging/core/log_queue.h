@@ -58,6 +58,13 @@ class VNE_LOGGING_API LogQueue {
      */
     std::vector<std::function<void()>> drain(size_t max_items = kDefaultDrainBatchSize);
 
+    /**
+     * @brief Drains up to max_items tasks from the queue without blocking.
+     * @param max_items Maximum number of items to drain (default: 32).
+     * @return Vector of log tasks (empty if the queue is currently empty).
+     */
+    std::vector<std::function<void()>> tryDrain(size_t max_items = kDefaultDrainBatchSize);
+
    private:
     std::queue<std::function<void()>> queue_;  //!< The queue of log tasks.
     mutable std::mutex mutex_;                 //!< Mutex for synchronizing access to the queue.

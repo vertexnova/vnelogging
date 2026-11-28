@@ -11,6 +11,8 @@
 
 #include "logger_controller.h"
 
+#include <mutex>
+
 namespace vne {
 namespace log {
 
@@ -52,6 +54,25 @@ std::shared_ptr<ILogger> LoggerController::unregisterLogger(std::string_view log
         auto& registry = getRegistry();
         auto it = registry.find(logger_name);
         if (it == registry.end()) {
+            return nullptr;
+        }
+        removed = std::move(it->second);
+        registry.erase(it);
+    }
+    return removed;
+}
+
+std::shared_ptr<ILogger> LoggerController::unregisterLogger(std::string_view logger_name,
+                                                            const std::shared_ptr<ILogger>& expected) {
+    if (!expected) {
+        return nullptr;
+    }
+    std::shared_ptr<ILogger> removed;
+    {
+        std::unique_lock lock(getMutex());
+        auto& registry = getRegistry();
+        auto it = registry.find(logger_name);
+        if (it == registry.end() || it->second != expected) {
             return nullptr;
         }
         removed = std::move(it->second);

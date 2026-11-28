@@ -189,24 +189,35 @@ TEST_F(LoggingSystemTest, ConcurrentConfigureWhileLogging) {
     log::Logging::configureLogger(make_cfg(path_a));
 
     std::atomic<bool> run{true};
+    std::atomic<int> logged{0};
     std::thread producer([&]() {
-        int i = 0;
-        while (run.load()) {
-            VNE_LOG_INFO << "msg-" << i++;
+        while (run.load(std::memory_order_acquire)) {
+            VNE_LOG_INFO << "msg-" << logged.fetch_add(1, std::memory_order_acq_rel);
             std::this_thread::yield();
         }
     });
 
-    for (int round = 0; round < 20; ++round) {
-        log::Logging::configureLogger(make_cfg((round % 2 == 0) ? path_a : path_b));
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    // Wait until the producer has logged at least once before reconfiguring.
+    while (logged.load(std::memory_order_acquire) < 1) {
+        std::this_thread::yield();
     }
 
-    run.store(false);
+    constexpr int kRounds = 20;
+    for (int round = 0; round < kRounds; ++round) {
+        const int before = logged.load(std::memory_order_acquire);
+        log::Logging::configureLogger(make_cfg((round % 2 == 0) ? path_a : path_b));
+        // Require at least one producer log after this replacement so the test
+        // cannot pass without exercising overlap with concurrent logging.
+        while (logged.load(std::memory_order_acquire) <= before) {
+            std::this_thread::yield();
+        }
+    }
+
+    run.store(false, std::memory_order_release);
     producer.join();
+    EXPECT_GE(logged.load(std::memory_order_acquire), kRounds + 1);
     log::Logging::flush();
     log::Logging::shutdown();
-    SUCCEED();
 #endif
 }
 
@@ -247,6 +258,40 @@ TEST_F(LoggingSystemTest, FatalFlushesFileSink) {
     const std::string content = buffer.str();
     EXPECT_NE(content.find("before-fatal"), std::string::npos);
     EXPECT_NE(content.find("fatal-line"), std::string::npos);
+
+    log::Logging::shutdown();
+#endif
+}
+
+TEST_F(LoggingSystemTest, FatalFlushesAsyncFileSink) {
+#ifndef VNE_PLATFORM_WEB
+    fs::create_directories(kTestDir);
+    const std::string path = std::string(kTestDir) + "/fatal_async_flush.log";
+
+    log::LoggerConfig cfg;
+    cfg.name = log::kDefaultLoggerName;
+    cfg.sink = log::LogSinkType::eFile;
+    cfg.file_path = path;
+    cfg.file_pattern = "%v";
+    cfg.file_append = false;
+    cfg.log_level = log::LogLevel::eTrace;
+    cfg.flush_level = log::LogLevel::eFatal;
+    cfg.async = true;
+    log::Logging::configureLogger(cfg);
+
+    for (int i = 0; i < 64; ++i) {
+        VNE_LOG_INFO << "async-before-fatal-" << i;
+    }
+    VNE_LOG_FATAL << "async-fatal-line";
+    // Do not call flush/shutdown — FATAL must have already drained in-flight tasks and flushed.
+
+    std::ifstream in(path);
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    const std::string content = buffer.str();
+    EXPECT_NE(content.find("async-before-fatal-0"), std::string::npos);
+    EXPECT_NE(content.find("async-before-fatal-63"), std::string::npos);
+    EXPECT_NE(content.find("async-fatal-line"), std::string::npos);
 
     log::Logging::shutdown();
 #endif

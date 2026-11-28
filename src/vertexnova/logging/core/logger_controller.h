@@ -82,6 +82,19 @@ class VNE_LOGGING_API LoggerController {
     static std::shared_ptr<ILogger> unregisterLogger(std::string_view logger_name);
 
     /**
+     * @brief Unregisters a logger only if the registry still holds @p expected.
+     *
+     * Prevents an older LogManager from removing a replacement published under
+     * the same name.
+     *
+     * @param logger_name The logger name.
+     * @param expected The logger instance that must still be registered.
+     * @return The removed logger, or nullptr if missing or already replaced.
+     */
+    static std::shared_ptr<ILogger> unregisterLogger(std::string_view logger_name,
+                                                    const std::shared_ptr<ILogger>& expected);
+
+    /**
      * @brief Unregisters all registered loggers.
      */
     static void unregisterAllLoggers();

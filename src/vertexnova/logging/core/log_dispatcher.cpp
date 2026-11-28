@@ -47,17 +47,33 @@ void LogDispatcher::dispatch(const std::vector<std::unique_ptr<ILogSink>>& log_s
 }
 
 void LogDispatcher::flush(const std::vector<std::unique_ptr<ILogSink>>& log_sinks) {
-    log_queue_worker_.flush();
-    for (auto& sink : log_sinks) {
-        sink->flush();
+    if (log_queue_worker_.isWorkerThread()) {
+        for (auto& sink : log_sinks) {
+            sink->flush();
+        }
+        return;
     }
+    log_queue_.push([&log_sinks] {
+        for (auto& sink : log_sinks) {
+            sink->flush();
+        }
+    });
+    log_queue_worker_.flush();
 }
 
 void LogDispatcher::flush(const std::vector<std::unique_ptr<ILogSink>>& log_sinks, LogLevel level) {
-    log_queue_worker_.flush();
-    for (auto& sink : log_sinks) {
-        sink->flush(level);
+    if (log_queue_worker_.isWorkerThread()) {
+        for (auto& sink : log_sinks) {
+            sink->flush(level);
+        }
+        return;
     }
+    log_queue_.push([&log_sinks, level] {
+        for (auto& sink : log_sinks) {
+            sink->flush(level);
+        }
+    });
+    log_queue_worker_.flush();
 }
 
 }  // namespace log
