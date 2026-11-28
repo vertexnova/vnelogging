@@ -39,7 +39,7 @@ Macros are **statements** (for-init early-out). Disabled levels do not evaluate 
 ## Key methods
 
 **Logging (static):**
-- `configureLogger(config)` — Build fully then publish atomically (safe to call again). If sink is `eFile`/`eBoth` and `file_path` is empty, uses `defaultLogFilePath("vne.log")`.
+- `configureLogger(config)` — Build fully then publish atomically (safe to call again). If sink is `eFile`/`eBoth` and `file_path` is empty, uses `defaultLogFilePath("vne.log")`. On Web, configured file sinks are unavailable (`eFile`/`eBoth` skip file sink creation).
 - `defaultLoggerConfig()` — Console defaults; sets `file_path` hint when a platform dir exists (does not create dirs).
 - `initialize(name, async)` — Alternative setup
 - `shutdown()` — Drain async queues, flush, and close (call before exit / DLL unload)
@@ -50,7 +50,7 @@ Macros are **statements** (for-init early-out). Disabled levels do not evaluate 
 - `addConsoleSink(name)` / `addFileSink(name, path, append = true)` — Add sinks
 - `setConsolePattern` / `setFilePattern` — Format patterns (set before concurrent logging)
 - `getLogDirectory()` / `getPlatformSpecificLogDirectory()` — Platform or app log dir (`""` on Android/visionOS/Web until set)
-- `setAppLogDirectory(path)` — Required on iOS / visionOS / Android / Web for file logs (empty resets)
+- `setAppLogDirectory(path)` — Required on iOS / visionOS / Android for file logs (empty resets)
 - `defaultLogFilePath(filename = "vne.log")` — Join platform/app log dir with a filename
 - `ensureLogDirectoryExists(path)` / `createLoggingFolder(base, file)` — Directory helpers
 
