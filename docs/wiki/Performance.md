@@ -1,11 +1,13 @@
 # Performance
 
-## Benchmark (Apple M3 Pro, Release build)
+## Benchmark (Apple M3 Pro, Release build, `04_Benchmark`)
 
 | Mode | Throughput | Latency |
 |------|------------|---------|
-| Synchronous | ~500K logs/sec | ~2 μs/log |
-| Asynchronous | ~1.2M logs/sec | ~0.8 μs/log |
+| Synchronous | ~400K logs/sec | ~2.4 μs/log |
+| Asynchronous | ~2.2M logs/sec | ~0.4 μs/log |
+
+Async producer path captures wall time + a numeric thread id (no per-log string copy). `%t` formats `"Thread-N"` on the worker only when the pattern asks for it.
 
 ## When to use which
 
@@ -17,6 +19,8 @@
 
 ## Tips
 
-- Use `config.async = true` for production workloads
+- Use `config.async = true` for production / render-thread workloads
 - Set `flush_level = LogLevel::eError` so errors flush immediately
-- Use `log_level` to filter in production (e.g. eInfo) and avoid DEBUG/TRACE overhead
+- Use `log_level` to filter in production (e.g. eInfo) — disabled macros skip argument evaluation
+- Async `%t` / `%x` come from the producer via `LogCapture`, not the worker thread
+- Call `Logging::flush()` or `shutdown()` to drain; do not busy-wait on the queue

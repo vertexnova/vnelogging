@@ -21,9 +21,17 @@
 
 ## About
 
-**vnelogging** is a lightweight, thread-safe logging library designed for high-performance C++ applications. It provides both synchronous and asynchronous logging modes, multiple output sinks, and a clean stream-based API.
+**vnelogging** is a lightweight, thread-safe logging library designed for high-performance C++ applications — especially real-time 3D visualization and graphics engines. It provides both synchronous and asynchronous logging modes, multiple output sinks, and a clean stream-based API.
 
 This library is the **first component** of [VertexNova](https://github.com/vertexnova) — a multi-backend game/graphics engine I'm building from scratch. The logging system needed to be fast, flexible, and production-ready before building the rest of the engine on top of it.
+
+## Built for real-time 3D apps
+
+- **Free when disabled** — `VNE_LOG_DEBUG << expensive()` never evaluates `expensive()` if DEBUG is below the current level. Safe to leave in hot render paths.
+- **Async does not block the render thread** — messages are queued; only ERROR/FATAL (and explicit `flush()` / `shutdown()`) wait until the line is written.
+- **Millisecond timestamps** — `%x` formats as `YYYY-MM-DD HH:MM:SS.mmm` for frame-level debugging.
+- **Call-site thread IDs** — async logs keep the producer thread's `%t`, not the worker's.
+- **Desktop, mobile, and web** — console + file on desktop; Android console routes to logcat; iOS/visionOS/Web use `setAppLogDirectory` for writable paths.
 
 ## Features
 
@@ -33,8 +41,7 @@ This library is the **first component** of [VertexNova](https://github.com/verte
 - **Stream API**: Familiar `<<` operator for composing messages
 - **Customizable Patterns**: Configure timestamp, level, thread ID, and more
 - **Multiple Loggers**: Create separate loggers for different subsystems
-- **Cross-Platform**: Linux, macOS, and Windows support
-- **Header-Only Option**: Easy integration into existing projects
+- **Cross-Platform**: Linux, macOS, Windows, Android, iOS/visionOS, Web
 
 ## Installation
 
@@ -141,6 +148,8 @@ int main() {
 | [03_spdlog_integration](examples/03_spdlog_integration) | Using vnelogging alongside spdlog |
 | [04_benchmark](examples/04_benchmark) | Performance comparison: sync vs async |
 | [05_multithreaded](examples/05_multithreaded) | Thread-safe logging from concurrent threads |
+| [06_platform_logging](examples/06_platform_logging) | Platform log dirs, `setAppLogDirectory`, `defaultLogFilePath` |
+| [07_engine_compat_logging](examples/07_engine_compat_logging) | Same console init as vnerhi / vnegfx (no consumer API break) |
 
 Build examples with:
 
@@ -150,14 +159,16 @@ cmake --build build
 ./build/bin/01_HelloLogging
 ```
 
+Engine samples in **vnerhi** / **vnegfx** that already call `configureLogger` + `VNE_LOG_*` keep working without source changes.
+
 ## Performance
 
-Benchmarked on Apple M3 Pro (Release build):
+Benchmarked on Apple M3 Pro (Release build, `04_Benchmark`, file sink):
 
 | Mode | Throughput | Latency |
 |------|------------|---------|
-| Synchronous | ~500K logs/sec | ~2 μs/log |
-| Asynchronous | ~1.2M logs/sec | ~0.8 μs/log |
+| Synchronous | ~400K logs/sec | ~2.4 μs/log |
+| Asynchronous | ~2.2M logs/sec | ~0.4 μs/log |
 
 ## API Design
 
@@ -179,7 +190,8 @@ VNE_LOG_DEBUG_L("physics") << "Msg"; // Named logger
 
 ```cpp
 vne::log::Logging::configureLogger(config);
-vne::log::Logging::setLogLevel("physics", LogLevel::eDebug);
+vne::log::Logging::setLogLevel("physics", vne::log::LogLevel::eDebug);
+vne::log::Logging::flush();  // drain async queues without shutting down
 auto logger = vne::log::Logging::getLogger("physics");
 ```
 

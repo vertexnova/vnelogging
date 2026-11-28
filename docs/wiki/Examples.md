@@ -1,26 +1,29 @@
 # Examples
 
-Build examples with:
+Build from the repo root:
+
 ```bash
 cmake -B build -DBUILD_EXAMPLES=ON
 cmake --build build
 ```
 
-| Example | Description |
-|---------|-------------|
-| **01_HelloLogging** | Basic setup, all log levels, stream API |
-| **02_subsystem_logging** | Multiple loggers (physics, render, audio) |
-| **03_spdlog_integration** | Using vnelogging alongside spdlog |
-| **04_benchmark** | Sync vs async performance comparison |
-| **05_multithreaded** | Thread-safe logging from concurrent threads |
+| Example | Binary | Description |
+|---------|--------|-------------|
+| **01_hello_logging** | `01_HelloLogging` | Basic setup, all levels, stream API |
+| **02_subsystem_logging** | `02_SubsystemLogging` | Multiple loggers (physics, render, …) |
+| **03_spdlog_integration** | `03_SpdlogIntegration` | vnelogging alongside spdlog |
+| **04_benchmark** | `04_Benchmark` | Sync vs async performance |
+| **05_multithreaded** | `05_Multithreaded` | Concurrent producers, `%t` / `LogCapture` |
+| **06_platform_logging** | `06_PlatformLogging` | Platform log dirs, `setAppLogDirectory`, `defaultLogFilePath` |
+| **07_engine_compat_logging** | `07_EngineCompatLogging` | Same console init as vnerhi / vnegfx (no API break) |
 
-Run:
 ```bash
 ./build/bin/01_HelloLogging
-./build/bin/02_SubsystemLogging
-# etc.
+./build/bin/07_EngineCompatLogging
 ```
+
+Engine samples that already use `configureLogger` + `VNE_LOG_*` remain compatible; new path helpers are optional.
 
 ---
 
-**Tutorial:** For a step-by-step walkthrough, see [Adding Logging](https://learnvertexnova.com/docs/docs/learn/adding-logging/) on the VertexNova Engine docs.
+**Tutorial:** [Adding Logging](https://learnvertexnova.com/docs/docs/learn/adding-logging/) on the VertexNova Engine docs.

@@ -11,23 +11,15 @@
 
 #include "log_queue.h"
 
-namespace vne {  // Outer namespace
-namespace log {  // Inner namespace
+#include <algorithm>
+
+namespace vne {
+namespace log {
+
 void LogQueue::push(std::function<void()> log_task) {
     std::lock_guard<std::mutex> lock(mutex_);
     queue_.push(std::move(log_task));
     condition_.notify_one();
-}
-
-std::function<void()> LogQueue::pop() {
-    std::unique_lock<std::mutex> lock(mutex_);
-    while (queue_.empty()) {
-        condition_.wait(lock);
-    }
-
-    auto log_task = queue_.front();
-    queue_.pop();
-    return log_task;
 }
 
 bool LogQueue::empty() const {
@@ -54,5 +46,6 @@ std::vector<std::function<void()>> LogQueue::drain(size_t max_items) {
 
     return batch;
 }
+
 }  // namespace log
 }  // namespace vne

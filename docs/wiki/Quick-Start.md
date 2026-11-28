@@ -28,7 +28,7 @@ int main() {
     vne::log::LoggerConfig config;
     config.name = vne::log::kDefaultLoggerName;
     config.sink = vne::log::LogSinkType::eBoth;
-    config.file_path = "app.log";
+    config.file_path = "app.log";  // or Logging::defaultLogFilePath("app.log")
     config.log_level = vne::log::LogLevel::eDebug;
 
     vne::log::Logging::configureLogger(config);
@@ -37,10 +37,12 @@ int main() {
     VNE_LOG_DEBUG << "Processing " << count << " items";
     VNE_LOG_ERROR << "Failed to load: " << filename;
 
-    vne::log::Logging::shutdown();
+    vne::log::Logging::shutdown();  // drains async queues; always call before exit
     return 0;
 }
 ```
+
+On mobile/sandbox platforms, call `Logging::setAppLogDirectory(writable_path)` before configuring a file sink. Console-only init (engine samples) needs no path setup.
 
 ## 3. Build and run
 
@@ -52,4 +54,4 @@ cmake --build build
 
 ---
 
-**Next:** [Installation](Installation) for more options, or [User Guide](User-Guide) for configuration details.
+**Next:** [Installation](Installation), [User Guide](User-Guide), or [Examples](Examples) (`07_engine_compat_logging` matches vnerhi/vnegfx).

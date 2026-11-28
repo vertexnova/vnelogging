@@ -19,3 +19,6 @@ add_subdirectory(05_multithreaded)
 
 # 06 - Platform Logging: Cross-platform init with setAppLogDirectory (desktop only)
 add_subdirectory(06_platform_logging)
+
+# 07 - Engine compat: same console init as vnerhi / vnegfx (no consumer changes required)
+add_subdirectory(07_engine_compat_logging)

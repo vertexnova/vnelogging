@@ -14,12 +14,20 @@
 #include "vertexnova/logging/core/async_logger.h"
 #include "vertexnova/logging/core/logger_controller.h"
 
+#include <utility>
+#include <vector>
+
 namespace vne {
 namespace log {
 
 LogManager::LogManager() {}
 
+LogManager::~LogManager() {
+    finalize();
+}
+
 std::shared_ptr<ILogger> LogManager::createLogger(const std::string& logger_name, bool async) {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = loggers_.find(logger_name);
     if (it != loggers_.end()) {
         return it->second;
@@ -31,20 +39,48 @@ std::shared_ptr<ILogger> LogManager::createLogger(const std::string& logger_name
         logger = std::make_shared<SyncLogger>(logger_name);
     }
     loggers_[logger_name] = logger;
-    logger_async_state_[logger_name] = async;
     LoggerController::registerLogger(logger);
     return logger;
 }
 
-bool LogManager::isLoggerAsync(const std::string& logger_name) const {
-    auto it = logger_async_state_.find(logger_name);
-    if (it != logger_async_state_.end()) {
-        return it->second;
+std::shared_ptr<ILogger> LogManager::replaceLogger(std::shared_ptr<ILogger> logger) {
+    if (!logger) {
+        return nullptr;
     }
-    return false;  // Default to sync if logger doesn't exist
+
+    const std::string name = logger->getName();
+    std::shared_ptr<ILogger> previous;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto it = loggers_.find(name);
+        if (it != loggers_.end()) {
+            previous = std::move(it->second);
+            it->second = logger;
+        } else {
+            loggers_.emplace(name, logger);
+        }
+    }
+
+    // Publish to the macro lookup table. Returns any previous controller entry.
+    auto controller_previous = LoggerController::registerLogger(logger);
+    auto to_flush = previous ? previous : controller_previous;
+    if (to_flush && to_flush != logger) {
+        to_flush->flush();
+    }
+    return previous ? previous : controller_previous;
+}
+
+bool LogManager::isLoggerAsync(const std::string& logger_name) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = loggers_.find(logger_name);
+    if (it == loggers_.end() || !it->second) {
+        return false;
+    }
+    return dynamic_cast<const AsyncLogger*>(it->second.get()) != nullptr;
 }
 
 std::shared_ptr<ILogger> LogManager::getLogger(const std::string& logger_name) const {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = loggers_.find(logger_name);
     if (it != loggers_.end()) {
         return it->second;
@@ -106,15 +142,41 @@ void LogManager::setFlushLevel(const std::string& logger_name, LogLevel level) {
     }
 }
 
-void LogManager::finalize() {
-    // Unregister all loggers
-    for (const auto& logger_pair : loggers_) {
-        logger_pair.second->flush();  // Ensure all loggers are flushed before unregistering
-        LoggerController::unregisterLogger(logger_pair.first);
+void LogManager::removeLogger(const std::string& logger_name) {
+    std::shared_ptr<ILogger> logger;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto it = loggers_.find(logger_name);
+        if (it == loggers_.end()) {
+            return;
+        }
+        logger = std::move(it->second);
+        loggers_.erase(it);
     }
-    // Clear all logger maps
-    loggers_.clear();
-    logger_async_state_.clear();
+    auto controller_logger = LoggerController::unregisterLogger(logger_name);
+    auto to_flush = logger ? logger : controller_logger;
+    if (to_flush) {
+        to_flush->flush();
+    }
+}
+
+void LogManager::finalize() {
+    // Snapshot under lock, then flush/unregister outside.
+    std::vector<std::pair<std::string, std::shared_ptr<ILogger>>> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        snapshot.reserve(loggers_.size());
+        for (auto& logger_pair : loggers_) {
+            snapshot.emplace_back(logger_pair.first, std::move(logger_pair.second));
+        }
+        loggers_.clear();
+    }
+    for (auto& logger_pair : snapshot) {
+        LoggerController::unregisterLogger(logger_pair.first);
+        if (logger_pair.second) {
+            logger_pair.second->flush();
+        }
+    }
 }
 
 }  // namespace log

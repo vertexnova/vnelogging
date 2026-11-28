@@ -15,6 +15,7 @@
 #include "logger.h"
 #include "log_dispatcher.h"
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -127,11 +128,11 @@ class VNE_LOGGING_API AsyncLogger : public ILogger {
     [[nodiscard]] LogLevel getFlushLevel() const override;
 
    private:
-    std::string logger_name_;                           //!< Name of the logger.
-    LogLevel current_log_level_;                        //!< Current log level.
-    LogLevel flush_level_ = LogLevel::eError;           //!< Flush level (default: ERROR).
-    std::vector<std::unique_ptr<ILogSink>> log_sinks_;  //!< Collection of sinks.
-    std::unique_ptr<LogDispatcher> dispatcher_;         //!< The log dispatcher instance.
+    std::string logger_name_;                                   //!< Name of the logger.
+    std::atomic<LogLevel> current_log_level_{LogLevel::eInfo};  //!< Current log level.
+    std::atomic<LogLevel> flush_level_{LogLevel::eError};       //!< Flush level (default: ERROR).
+    std::vector<std::unique_ptr<ILogSink>> log_sinks_;          //!< Collection of sinks.
+    std::unique_ptr<LogDispatcher> dispatcher_;                 //!< The log dispatcher instance.
 };
 
 }  // namespace vne::log

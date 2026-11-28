@@ -10,6 +10,9 @@
  */
 
 #include "async_logger.h"
+#include "log_formatter.h"
+
+#include <chrono>
 
 namespace vne {  // Outer namespace
 namespace log {  // Inner namespace
@@ -31,19 +34,19 @@ const std::vector<std::unique_ptr<ILogSink>>& AsyncLogger::getLogSinks() const {
 }
 
 void AsyncLogger::setCurrentLogLevel(LogLevel level) {
-    current_log_level_ = level;
+    current_log_level_.store(level, std::memory_order_relaxed);
 }
 
 LogLevel AsyncLogger::getCurrentLogLevel() const {
-    return current_log_level_;
+    return current_log_level_.load(std::memory_order_relaxed);
 }
 
 void AsyncLogger::setFlushLevel(LogLevel level) {
-    flush_level_ = level;
+    flush_level_.store(level, std::memory_order_relaxed);
 }
 
 LogLevel AsyncLogger::getFlushLevel() const {
-    return flush_level_;
+    return flush_level_.load(std::memory_order_relaxed);
 }
 
 void AsyncLogger::log(const std::string& category_name,
@@ -53,9 +56,23 @@ void AsyncLogger::log(const std::string& category_name,
                       const std::string& file,
                       const std::string& function,
                       uint32_t line) {
-    if (level >= current_log_level_) {
-        dispatcher_->dispatch(log_sinks_, category_name, level, time_stamp_type, message, file, function, line);
-        if (level >= flush_level_) {
+    if (level >= current_log_level_.load(std::memory_order_relaxed)) {
+        // Snapshot time + numeric thread id (no string copy) before the worker runs.
+        LogCapture capture;
+        capture.time_point = std::chrono::system_clock::now();
+        capture.thread_id = LogFormatter::getThreadIdNumber();
+        capture.time_stamp_type = time_stamp_type;
+
+        dispatcher_->dispatch(log_sinks_,
+                              category_name,
+                              level,
+                              time_stamp_type,
+                              message,
+                              file,
+                              function,
+                              line,
+                              std::move(capture));
+        if (level >= flush_level_.load(std::memory_order_relaxed)) {
             dispatcher_->flush(log_sinks_, level);
         }
     }
@@ -71,8 +88,8 @@ std::string AsyncLogger::getName() const {
 
 std::unique_ptr<ILogger> AsyncLogger::clone(const std::string& logger_name) const {
     auto cloned = std::make_unique<AsyncLogger>(logger_name);
-    cloned->current_log_level_ = current_log_level_;
-    cloned->flush_level_ = flush_level_;
+    cloned->current_log_level_.store(current_log_level_.load(std::memory_order_relaxed));
+    cloned->flush_level_.store(flush_level_.load(std::memory_order_relaxed));
     for (const auto& sink : log_sinks_) {
         cloned->log_sinks_.push_back(sink->clone());
     }

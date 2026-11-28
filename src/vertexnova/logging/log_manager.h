@@ -18,6 +18,7 @@
 
 #include <string>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 
 namespace vne::log {
@@ -40,8 +41,11 @@ class VNE_LOGGING_API LogManager final {
 
     /**
      * @brief Destructor for LogManager.
+     *
+     * Flushes and unregisters every logger owned by this manager so file
+     * handles and async workers are not left alive in LoggerController.
      */
-    ~LogManager() = default;
+    ~LogManager();
 
     // Disable copy and move operations
     LogManager(const LogManager&) = delete;
@@ -57,6 +61,18 @@ class VNE_LOGGING_API LogManager final {
      * @return A shared pointer to the created or retrieved logger.
      */
     std::shared_ptr<ILogger> createLogger(const std::string& logger_name, bool async = false);
+
+    /**
+     * @brief Atomically publishes a fully configured logger.
+     *
+     * Replaces any existing logger with the same name in both this manager and
+     * LoggerController. The previous logger (if any) is flushed outside locks.
+     * Callers should attach sinks and set levels on @p logger before calling.
+     *
+     * @param logger The fully configured logger to publish.
+     * @return The previous logger with the same name, or nullptr.
+     */
+    std::shared_ptr<ILogger> replaceLogger(std::shared_ptr<ILogger> logger);
 
     /**
      * @brief Retrieves a logger instance by name.
@@ -124,6 +140,13 @@ class VNE_LOGGING_API LogManager final {
     [[nodiscard]] bool isLoggerAsync(const std::string& logger_name) const;
 
     /**
+     * @brief Flushes, unregisters, and removes a logger so it can be recreated.
+     *
+     * @param logger_name The name of the logger to remove.
+     */
+    void removeLogger(const std::string& logger_name);
+
+    /**
      * @brief Flushes the logs and unregisters all loggers.
      *
      * This function ensures that all pending log messages are flushed
@@ -135,9 +158,8 @@ class VNE_LOGGING_API LogManager final {
     void finalize();
 
    private:
+    mutable std::mutex mutex_;  //!< Protects logger maps.
     std::unordered_map<std::string, std::shared_ptr<ILogger>> loggers_;  //!< Registry of logger instances by name.
-    std::unordered_map<std::string, bool>
-        logger_async_state_;  //!< Tracks which loggers are async (true) vs sync (false).
 };
 
 }  // namespace vne::log

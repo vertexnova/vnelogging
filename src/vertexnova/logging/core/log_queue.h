@@ -38,12 +38,6 @@ class VNE_LOGGING_API LogQueue {
     void push(std::function<void()> log_task);
 
     /**
-     * @brief Pops a log task from the queue.
-     * @return The next log task.
-     */
-    std::function<void()> pop();
-
-    /**
      * @brief Checks if the queue is empty.
      * @return True if the queue is empty, false otherwise.
      */
@@ -54,7 +48,8 @@ class VNE_LOGGING_API LogQueue {
      * @param max_items Maximum number of items to drain (default: 32).
      * @return Vector of log tasks.
      *
-     * This is more efficient than multiple pop() calls as it only locks once.
+     * Blocks until at least one item is available. More efficient than
+     * multiple individual pops because it only locks once.
      */
     std::vector<std::function<void()>> drain(size_t max_items = kDefaultDrainBatchSize);
 

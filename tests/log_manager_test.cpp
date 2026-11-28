@@ -13,6 +13,7 @@
 #include "vertexnova/logging/log_manager.h"
 #include "vertexnova/logging/core/sync_logger.h"
 #include "vertexnova/logging/core/logger_controller.h"
+#include "vertexnova/logging/core/log_level.h"
 
 #include <filesystem>
 #include <memory>
@@ -204,4 +205,32 @@ TEST_F(LogManagerTest, SetFlushLevel) {
     ASSERT_NE(logger, nullptr);
 
     EXPECT_EQ(logger->getFlushLevel(), log::LogLevel::eWarn);
+}
+
+TEST_F(LogManagerTest, DestructorUnregistersFromController) {
+    log::LoggerController::unregisterAllLoggers();
+    {
+        log::LogManager log_manager;
+        log_manager.createLogger("raii_logger", false);
+        EXPECT_NE(log::LoggerController::getLogger("raii_logger"), nullptr);
+    }
+    // ~LogManager calls finalize() — controller must not keep the logger.
+    EXPECT_EQ(log::LoggerController::getLogger("raii_logger"), nullptr);
+}
+
+TEST_F(LogManagerTest, ReplaceLoggerPublishesFullyConfigured) {
+    log::LoggerController::unregisterAllLoggers();
+    log::LogManager log_manager;
+
+    auto first = std::make_shared<log::SyncLogger>("replaced");
+    first->setCurrentLogLevel(log::LogLevel::eInfo);
+    log_manager.replaceLogger(first);
+    EXPECT_EQ(log::LoggerController::getLogger("replaced"), first);
+
+    auto second = std::make_shared<log::SyncLogger>("replaced");
+    second->setCurrentLogLevel(log::LogLevel::eError);
+    auto previous = log_manager.replaceLogger(second);
+    EXPECT_EQ(previous, first);
+    EXPECT_EQ(log::LoggerController::getLogger("replaced"), second);
+    EXPECT_EQ(second->getCurrentLogLevel(), log::LogLevel::eError);
 }

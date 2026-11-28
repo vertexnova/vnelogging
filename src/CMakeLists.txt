@@ -27,6 +27,7 @@ set(INCLUDE_FILES
     vertexnova/logging/core/async_logger.h
     vertexnova/logging/log_manager.h
 )
+# Note: logger_registry was removed (dead code; never linked).
 
 # Public headers in include/ directory
 set(PUBLIC_HEADERS

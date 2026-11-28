@@ -379,15 +379,16 @@ jobs:
 
       - name: Configure CMake (Emscripten)
         run: |
-          cmake -B build/shared/Release -S . \
+          # Static .a — same as release-please web artifacts (linked into final wasm).
+          cmake -B build/static/Release -S . \
             -DCMAKE_TOOLCHAIN_FILE="$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake" \
             -DCMAKE_BUILD_TYPE=Release \
             -DVNE_LOGGING_CI=ON \
-            -DVNE_LOGGING_LIB_TYPE=shared \
+            -DVNE_LOGGING_LIB_TYPE=static \
             -DENABLE_IPO=OFF
 
       - name: Build
-        run: cmake --build build/shared/Release --parallel
+        run: cmake --build build/static/Release --parallel
 
   build-ios:
     name: "Build / iOS"

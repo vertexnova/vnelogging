@@ -17,10 +17,11 @@
 #include "vertexnova/logging/core/console_log_sink.h"
 #include "vertexnova/logging/core/file_log_sink.h"
 
-#include <memory>
-#include <vector>
-#include <string>
 #include <algorithm>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
 
 using namespace vne;
 
@@ -231,4 +232,40 @@ TEST_F(LoggerControllerTest, AsyncLoggerPersistenceAcrossMethods) {
     log::LoggerController::unregisterLogger(logger_name);
     retrieved_logger = log::LoggerController::getLogger(logger_name);
     EXPECT_EQ(retrieved_logger, nullptr);
+}
+
+TEST_F(LoggerControllerTest, DuplicateRegisterOverwrites) {
+    auto first = std::make_shared<log::SyncLogger>("dup");
+    auto second = std::make_shared<log::SyncLogger>("dup");
+
+    auto previous = log::LoggerController::registerLogger(first);
+    EXPECT_EQ(previous, nullptr);
+    EXPECT_EQ(log::LoggerController::getLogger("dup"), first);
+
+    previous = log::LoggerController::registerLogger(second);
+    EXPECT_EQ(previous, first);
+    EXPECT_EQ(log::LoggerController::getLogger("dup"), second);
+    EXPECT_EQ(log::LoggerController::getLoggerNames().size(), 1u);
+}
+
+TEST_F(LoggerControllerTest, GetLoggerIfEnabledRespectsLevel) {
+    auto logger = std::make_shared<log::SyncLogger>("level_gate");
+    logger->setCurrentLogLevel(log::LogLevel::eWarn);
+    log::LoggerController::registerLogger(logger);
+
+    EXPECT_EQ(log::LoggerController::getLoggerIfEnabled("level_gate", log::LogLevel::eInfo), nullptr);
+    EXPECT_EQ(log::LoggerController::getLoggerIfEnabled("level_gate", log::LogLevel::eDebug), nullptr);
+    EXPECT_EQ(log::LoggerController::getLoggerIfEnabled("level_gate", log::LogLevel::eWarn), logger);
+    EXPECT_EQ(log::LoggerController::getLoggerIfEnabled("level_gate", log::LogLevel::eError), logger);
+    EXPECT_EQ(log::LoggerController::getLoggerIfEnabled("missing", log::LogLevel::eError), nullptr);
+}
+
+TEST_F(LoggerControllerTest, GetLoggerAcceptsStringView) {
+    auto logger = std::make_shared<log::SyncLogger>("sv");
+    log::LoggerController::registerLogger(logger);
+
+    const char* cstr = "sv";
+    std::string_view view = cstr;
+    EXPECT_EQ(log::LoggerController::getLogger(view), logger);
+    EXPECT_EQ(log::LoggerController::getLogger(cstr), logger);
 }

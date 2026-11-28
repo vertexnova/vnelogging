@@ -41,7 +41,7 @@
 *.dwo
 
 # Build directories
-build/
+build*/
 _build/
 cmake-build-*/
 

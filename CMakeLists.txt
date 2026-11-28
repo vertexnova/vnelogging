@@ -155,6 +155,13 @@ if(NOT VNE_LOGGING_LIB_TYPE STREQUAL "static" AND NOT VNE_LOGGING_LIB_TYPE STREQ
     message(FATAL_ERROR "VNE_LOGGING_LIB_TYPE must be 'static' or 'shared'. Got: ${VNE_LOGGING_LIB_TYPE}")
 endif()
 
+# Emscripten: consumers link a .a into the final wasm module. A SHARED build
+# installs libvnelogging.so, which is not a supported release artifact.
+if(EMSCRIPTEN AND VNE_LOGGING_LIB_TYPE STREQUAL "shared")
+    message(WARNING "VneLogging: Emscripten does not support VNE_LOGGING_LIB_TYPE=shared; forcing static (.a)")
+    set(VNE_LOGGING_LIB_TYPE "static" CACHE STRING "VneLogging library type: static or shared (one per build)" FORCE)
+endif()
+
 if(VNE_LOGGING_LIB_TYPE STREQUAL "shared")
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
     set(_VNE_LOGGING_LIB_KIND SHARED)

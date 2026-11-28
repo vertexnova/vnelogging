@@ -25,7 +25,7 @@ class LogQueueWorkerTest : public ::testing::Test {
     // Utility function to simulate a logging task that modifies a shared atomic variable
     std::function<void()> createLogTask(std::atomic<int>& counter, int id) {
         return [&counter, id]() {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
             counter += id;
         };
     }
@@ -40,42 +40,31 @@ TEST_F(LogQueueWorkerTest, TestStartAndStop) {
     auto log_task1 = createLogTask(counter, 1);
     auto log_task2 = createLogTask(counter, 2);
 
-    // Start the worker
     worker_.start();
 
-    // Push tasks
     log_queue_.push(log_task1);
     log_queue_.push(log_task2);
 
-    // Give some time for the worker to process the tasks
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
-
-    // Stop the worker
+    // stop() drains every task enqueued before the stop marker
     worker_.stop();
 
-    // Ensure the tasks were executed correctly by checking the counter value
     ASSERT_EQ(counter.load(), 3);
-
-    // Ensure no tasks are left in the queue
     ASSERT_TRUE(log_queue_.empty());
 }
 
-TEST_F(LogQueueWorkerTest, TestFlush) {
+TEST_F(LogQueueWorkerTest, TestStopDrainsPendingTasks) {
     std::atomic<int> counter(0);
-    auto log_task1 = createLogTask(counter, 1);
-    auto log_task2 = createLogTask(counter, 2);
+    constexpr int kCount = 100;
 
-    // Push tasks
-    log_queue_.push(log_task1);
-    log_queue_.push(log_task2);
+    worker_.start();
 
-    // Flush tasks
-    worker_.flush();
+    for (int i = 0; i < kCount; ++i) {
+        log_queue_.push([&counter]() { counter.fetch_add(1); });
+    }
 
-    // Ensure the tasks were executed correctly by checking the counter value
-    ASSERT_EQ(counter.load(), 3);
+    worker_.stop();
 
-    // Ensure no tasks are left in the queue
+    ASSERT_EQ(counter.load(), kCount);
     ASSERT_TRUE(log_queue_.empty());
 }
 
@@ -84,15 +73,12 @@ TEST_F(LogQueueWorkerTest, TestConcurrentStartAndStop) {
     auto log_task1 = createLogTask(counter, 1);
     auto log_task2 = createLogTask(counter, 2);
 
-    // Start the worker
     worker_.start();
 
     std::thread t1([&]() { log_queue_.push(log_task1); });
-
     std::thread t2([&]() { log_queue_.push(log_task2); });
-
     std::thread t3([&]() {
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
         worker_.stop();
     });
 
@@ -100,9 +86,6 @@ TEST_F(LogQueueWorkerTest, TestConcurrentStartAndStop) {
     t2.join();
     t3.join();
 
-    // Ensure the tasks were executed correctly by checking the counter value
     ASSERT_EQ(counter.load(), 3);
-
-    // Ensure no tasks are left in the queue
     ASSERT_TRUE(log_queue_.empty());
 }

@@ -13,8 +13,10 @@
 #include "vertexnova/logging/export.h"
 #include "vertexnova/logging/log_manager.h"
 #include "vertexnova/logging/core/logger.h"
+#include "vertexnova/logging/core/logger_controller.h"
 #include "vertexnova/logging/core/log_stream.h"
 #include "vertexnova/logging/core/log_level.h"
+#include "vertexnova/logging/core/text_color.h"
 #include "vertexnova/logging/core/time_stamp.h"
 
 #include <string>
@@ -90,14 +92,28 @@ class VNE_LOGGING_API Logging {
     static void shutdown();
 
     /**
+     * @brief Flushes every registered logger without shutting down.
+     *
+     * Use before crash dumps, GPU device-lost handling, or opening an in-app log viewer.
+     */
+    static void flush();
+
+    /**
+     * @brief Flushes a single named logger without shutting down.
+     *
+     * @param logger_name The logger to flush.
+     */
+    static void flush(const std::string& logger_name);
+
+    /**
      * @brief Retrieves the LogManager instance.
      *
-     * Provides access to the singleton instance of the LogManager
-     * used for managing logging operations.
+     * Returns a copy of the shared pointer under lock. Null when logging has
+     * not been initialized (or after shutdown).
      *
-     * @return A reference to the shared pointer holding the LogManager instance.
+     * @return A shared pointer to the LogManager, or nullptr.
      */
-    static std::shared_ptr<LogManager>& getLogManager() { return s_log_manager; }
+    static std::shared_ptr<LogManager> getLogManager();
 
     /**
      * @brief Retrieves a logger by name.
@@ -109,7 +125,7 @@ class VNE_LOGGING_API Logging {
      * @param name The name of the logger to retrieve.
      * @return A shared pointer to the logger instance, or null if not found.
      */
-    static std::shared_ptr<ILogger> getLogger(const std::string& name) { return s_log_manager->getLogger(name); }
+    static std::shared_ptr<ILogger> getLogger(const std::string& name);
 
     /**
      * @brief Checks if a specific logger is configured for asynchronous operation.
@@ -188,7 +204,8 @@ class VNE_LOGGING_API Logging {
 
     /**
      * @brief Gets the platform-specific log directory (delegates to getPlatformSpecificLogDirectory).
-     * @return The path to the log directory, or "logs" as a relative fallback.
+     * @return The path to the log directory, "logs" as a relative desktop fallback, or "" when
+     *         the platform requires setAppLogDirectory (Android / visionOS / Web).
      */
     static std::string getLogDirectory();
 
@@ -216,8 +233,8 @@ class VNE_LOGGING_API Logging {
      *
      * @param path Absolute writable path for log files. Empty string resets to auto-detection.
      *
-     * @note Thread-safety: call during startup before logger configuration.
-     *       Concurrent calls with logging/configuration APIs are not guaranteed to be safe.
+     * @note The stored path is mutex-guarded. Prefer calling during startup before
+     *       configureLogger so file sinks resolve against the intended directory.
      */
     static void setAppLogDirectory(const std::string& path);
 
@@ -235,6 +252,25 @@ class VNE_LOGGING_API Logging {
      * @return The platform-specific path to the log directory, or "" if unavailable.
      */
     static std::string getPlatformSpecificLogDirectory();
+
+    /**
+     * @brief Builds a log file path under the platform (or app) log directory.
+     *
+     * Joins getPlatformSpecificLogDirectory() with @p filename. Does not create
+     * directories — FileLogSink / configureLogger create parents when the file opens.
+     *
+     * Typical engine usage after setAppLogDirectory on mobile:
+     * @code
+     *   LoggerConfig cfg = Logging::defaultLoggerConfig();
+     *   cfg.sink = LogSinkType::eBoth;
+     *   cfg.file_path = Logging::defaultLogFilePath("vnerhi_sample.log");
+     *   Logging::configureLogger(cfg);
+     * @endcode
+     *
+     * @param filename Log file name (not a directory). Default is "vne.log".
+     * @return Full path, or "" if no log directory is available / filename is empty.
+     */
+    static std::string defaultLogFilePath(const std::string& filename = "vne.log");
 
     /**
      * @brief Ensures the log directory exists, creating it if necessary.
@@ -262,8 +298,9 @@ class VNE_LOGGING_API Logging {
     /**
      * @brief Returns a default logger configuration.
      *
-     * This function provides a default configuration for a logger, including
-     * default name, sink, patterns, file path, log level, and async flag.
+     * Console-only by default. On platforms with a known log directory, sets
+     * file_path to defaultLogFilePath("vne.log") as a hint for callers that later
+     * switch sink to eFile / eBoth. Does not create directories.
      *
      * @return A LoggerConfig struct with default values.
      */
@@ -272,15 +309,21 @@ class VNE_LOGGING_API Logging {
     /**
      * @brief Configures a logger in a single step.
      *
-     * This function sets up a logger according to the provided configuration struct.
-     * It creates the logger if it does not exist, adds the specified sinks, sets
-     * patterns only for the enabled sinks, and sets the log level and file path.
+     * Builds the logger (sinks, patterns, levels) privately, then publishes it
+     * atomically. Reconfiguration replaces the previous logger without a window
+     * where macros see an empty or half-configured logger.
+     *
+     * When sink is eFile or eBoth and file_path is empty, resolves
+     * defaultLogFilePath("vne.log"). If still empty (mobile without
+     * setAppLogDirectory), the file sink is skipped; eBoth still gets console.
      *
      * @param cfg The logger configuration struct specifying all options.
      */
     static void configureLogger(const LoggerConfig& cfg);
 
    private:
+    static std::shared_ptr<LogManager> ensureLogManager();
+
     static std::shared_ptr<LogManager> s_log_manager;  //!< The LogManager instance for managing logging operations.
     static std::string s_app_log_dir;                  //!< App-provided log directory (set via setAppLogDirectory).
 };
@@ -322,22 +365,26 @@ class VNE_LOGGING_API Logging {
  * @def VNE_LOG_IMPL(LOGGER, CATEGORY, LEVEL)
  * @brief General logging preprocessor macro with explicit logger.
  *
- * This macro provides a convenient way to log messages at different severity
- * levels to a specific logger. It uses the vne::log::LogStream class to format
- * and output log messages.
+ * Looks up the logger once and skips all work (including evaluation of streamed
+ * arguments) when the level is disabled. This is a statement, not an expression.
+ * Uses a for-init form so unbraced `if (cond) VNE_LOG_INFO << ...; else ...;`
+ * does not trigger `-Wdangling-else`.
  *
  * @param LOGGER The name of the logger to use.
  * @param CATEGORY The category for the log message.
  * @param LEVEL The severity level to log at.
  */
-#define VNE_LOG_IMPL(LOGGER, CATEGORY, LEVEL)                \
-    ::vne::log::LogStream(LOGGER,                            \
-                          CATEGORY,                          \
-                          LEVEL,                             \
-                          ::vne::log::TimeStampType::eLocal, \
-                          __FILE__,                          \
-                          VNE_FUNCTION_NAME,                 \
-                          __LINE__)
+#define VNE_LOG_IMPL(LOGGER, CATEGORY, LEVEL)                                                 \
+    for (auto vne_log_ptr_ = ::vne::log::LoggerController::getLoggerIfEnabled(LOGGER, LEVEL); \
+         vne_log_ptr_;                                                                        \
+         vne_log_ptr_.reset())                                                                \
+        ::vne::log::LogStream(std::move(vne_log_ptr_),                                        \
+                              CATEGORY,                                                       \
+                              LEVEL,                                                          \
+                              ::vne::log::TimeStampType::eLocal,                              \
+                              __FILE__,                                                       \
+                              VNE_FUNCTION_NAME,                                              \
+                              __LINE__)
 
 // Logger + Category macros (LC = Logger + Category)
 #define VNE_LOG_TRACE_LC(LOGGER, CATEGORY) VNE_LOG_IMPL(LOGGER, CATEGORY, ::vne::log::LogLevel::eTrace)
