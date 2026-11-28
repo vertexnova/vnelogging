@@ -256,6 +256,13 @@ void Logging::configureLogger(const LoggerConfig& cfg) {
             file_path = defaultLogFilePath("vne.log");
         }
         if (!file_path.empty()) {
+            // Truncating reopen must wait for the previous logger's pending
+            // writes first; replaceLogger flushes too late (after open).
+            if (!cfg.file_append) {
+                if (auto previous = LoggerController::getLogger(cfg.name)) {
+                    previous->flush();
+                }
+            }
             auto file_sink = std::make_unique<FileLogSink>(file_path, cfg.file_append);
             if (!cfg.file_pattern.empty()) {
                 file_sink->setPattern(cfg.file_pattern);

@@ -65,8 +65,15 @@ void LogQueueWorker::start() {
     }
     running_.store(true, std::memory_order_release);
     worker_active_ = true;
-    worker_thread_ = std::thread(&LogQueueWorker::run, this);
-    worker_thread_id_ = worker_thread_.get_id();
+    try {
+        worker_thread_ = std::thread(&LogQueueWorker::run, this);
+        worker_thread_id_ = worker_thread_.get_id();
+    } catch (...) {
+        running_.store(false, std::memory_order_release);
+        worker_active_ = false;
+        stop_cv_.notify_all();
+        throw;
+    }
 }
 
 void LogQueueWorker::stop() {
@@ -74,14 +81,18 @@ void LogQueueWorker::stop() {
     {
         std::unique_lock<std::mutex> lock(lifecycle_mutex_);
         running_.store(false, std::memory_order_release);
+        if (worker_thread_id_ == std::this_thread::get_id()) {
+            queue_.push([]() {});
+            return;
+        }
         if (worker_thread_.joinable()) {
             queue_.push([]() {});  // Push a dummy task to wake up the worker thread
             thread_to_join = std::move(worker_thread_);
-        } else if (worker_active_ && worker_thread_id_ != std::this_thread::get_id()) {
+        } else if (worker_active_) {
             stop_cv_.wait(lock, [this] { return !worker_active_; });
         }
     }
-    if (thread_to_join.joinable() && thread_to_join.get_id() != std::this_thread::get_id()) {
+    if (thread_to_join.joinable()) {
         thread_to_join.join();
     }
 }

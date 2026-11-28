@@ -50,7 +50,7 @@ Macros are **statements** (for-init early-out). Disabled levels do not evaluate 
 - `addConsoleSink(name)` / `addFileSink(name, path, append = true)` — Add sinks
 - `setConsolePattern` / `setFilePattern` — Format patterns (set before concurrent logging)
 - `getLogDirectory()` / `getPlatformSpecificLogDirectory()` — Platform or app log dir (`""` on Android/visionOS/Web until set)
-- `setAppLogDirectory(path)` — Required on iOS / visionOS / Android for file logs (empty resets)
+- `setAppLogDirectory(path)` — Needed on iOS / visionOS / Android only when using the default file path and no platform path is available; an explicit `LoggerConfig::file_path` does not require this. Empty resets.
 - `defaultLogFilePath(filename = "vne.log")` — Join platform/app log dir with a filename
 - `ensureLogDirectoryExists(path)` / `createLoggingFolder(base, file)` — Directory helpers
 
