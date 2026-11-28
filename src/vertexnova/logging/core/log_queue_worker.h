@@ -14,8 +14,10 @@
 
 #include "log_queue.h"
 
-#include <thread>
 #include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 /**
  * @file log_queue_worker.h
@@ -68,11 +70,18 @@ class VNE_LOGGING_API LogQueueWorker {
     /**
      * @brief Flushes all pending log tasks.
      *
-     * This method processes all remaining log tasks in the queue.
-     * It should be called before stopping the worker if there are
-     * tasks that need to be processed immediately.
+     * Waits until every task enqueued before this call has finished executing,
+     * including tasks already removed from the queue and in flight on the worker
+     * thread. When the worker is not running, drains remaining tasks on the caller.
      */
     void flush();
+
+    /**
+     * @brief Checks whether the calling thread is this worker's thread.
+     *
+     * @return True if invoked on the active worker thread, false otherwise.
+     */
+    [[nodiscard]] bool isWorkerThread() const;
 
    private:
     /**
@@ -83,6 +92,11 @@ class VNE_LOGGING_API LogQueueWorker {
      */
     void run();
 
+    /**
+     * @brief Drains and executes all remaining tasks in the queue on the calling thread.
+     */
+    void drainOnCaller();
+
     // Deleted copy constructor
     LogQueueWorker(const LogQueueWorker&) = delete;
 
@@ -90,9 +104,13 @@ class VNE_LOGGING_API LogQueueWorker {
     LogQueueWorker& operator=(const LogQueueWorker&) = delete;
 
    private:
-    LogQueue& queue_;            //!< Reference to the log queue.
-    std::atomic<bool> running_;  //!< Flag indicating whether the worker is running.
-    std::thread worker_thread_;  //!< Worker thread.
+    LogQueue& queue_;                     //!< Reference to the log queue.
+    std::atomic<bool> running_;           //!< Flag indicating whether the worker loop should keep running.
+    std::thread worker_thread_;           //!< Worker thread.
+    mutable std::mutex lifecycle_mutex_;  //!< Guards start/stop/flush lifecycle transitions.
+    std::condition_variable stop_cv_;     //!< Notified when the worker thread finishes exiting.
+    bool worker_active_ = false;          //!< True while the worker thread is executing run().
+    std::thread::id worker_thread_id_{};  //!< ID of the active worker thread.
 };
 
 }  // namespace vne::log

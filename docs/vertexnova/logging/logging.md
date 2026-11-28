@@ -68,17 +68,19 @@ Main interface class providing static methods for logging system setup and confi
 - `setLogLevel(logger_name, level)`: Configure log level
 - `setConsolePattern(logger_name, pattern)`: Set console formatting
 - `setFilePattern(logger_name, pattern)`: Set file formatting
-- `configureLogger(config)`: Configure a logger in a single step
+- `configureLogger(config)`: Build-then-publish logger setup (idempotent)
+- `flush()` / `flush(name)`: Drain async sinks without shutting down
+- `defaultLogFilePath` / `setAppLogDirectory` / `getPlatformSpecificLogDirectory`: Platform paths
 
 #### `LogManager`
 
-Singleton class managing logger instances and their lifecycle.
+Owns logger instances and their lifecycle.
 
 **Responsibilities:**
 
-- Logger registration and retrieval
-- Global configuration management
-- Logger factory operations
+- Create / replace / retrieve loggers
+- Sink and level helpers
+- `finalize()` on destruction so workers and files do not leak into the controller
 
 #### `ILogger` Interface
 
@@ -145,13 +147,13 @@ Console output sink with color support.
 
 #### `FileLogSink`
 
-File output sink with rotation support.
+File output sink. Arrange log rotation externally if needed.
 
 **Features:**
 
-- File rotation and management
-- Configurable file paths
-- Automatic directory creation
+- Configurable file paths (append or truncate)
+- Automatic parent-directory creation on open
+- No built-in rotation (rotate externally if needed)
 
 ### Formatting System
 
@@ -163,11 +165,11 @@ Handles message formatting according to patterns.
 
 | Pattern | Description | Example |
 |---------|-------------|---------|
-| `%x` | Timestamp | `2026-01-24 10:30:45` |
+| `%x` | Timestamp (milliseconds) | `2026-01-24 10:30:45.123` |
 | `%l` | Log level | `INFO`, `DEBUG`, `ERROR` |
-| `%n` | Logger name | `vertexnova`, `physics` |
+| `%n` | Category name | `myapp`, `vne.rhi.vulkan` |
 | `%v` | Message | The log message content |
-| `%t` | Thread ID | `Thread-1`, `Thread-2` |
+| `%t` | Thread ID | formatting thread id string |
 | `%$` | File name | `main.cpp` |
 | `%!` | Function name | `main`, `initialize` |
 | `%#` | Line number | `42` |
@@ -203,9 +205,8 @@ Thread-safe message queue for asynchronous logging.
 
 **Features:**
 
-- Lock-based operations with batch drain
-- Configurable queue size
-- Overflow handling
+- Lock-based `push` / batch `drain`
+- Condition-variable wait (no busy-spin)
 
 #### `LogQueueWorker`
 
@@ -213,9 +214,9 @@ Background worker processing queued messages.
 
 **Features:**
 
-- Batch message processing
-- Graceful shutdown
-- Error handling
+- Sole executor of queued tasks (including sink IO)
+- Batch processing
+- Stop marker drains pending work before join (no silent drops)
 
 #### `LogDispatcher`
 
@@ -224,8 +225,7 @@ Routes messages to appropriate sinks.
 **Features:**
 
 - Multi-sink support
-- Level-based filtering
-- Sink-specific formatting
+- Queue drain then sink flush on `flush()`
 
 ## Log Levels
 
@@ -262,10 +262,11 @@ struct LoggerConfig {
     LogSinkType sink{LogSinkType::eConsole};   // Output destinations
     std::string console_pattern;               // Console format pattern
     std::string file_pattern;                  // File format pattern
-    std::string file_path;                     // Log file path
+    std::string file_path;                     // Log file path (empty → defaultLogFilePath when file sink)
     LogLevel log_level{LogLevel::eInfo};       // Minimum log level
     LogLevel flush_level{LogLevel::eError};    // Auto-flush level
     bool async{false};                         // Async mode flag
+    bool file_append{true};                    // Append vs truncate
 };
 ```
 
@@ -422,8 +423,9 @@ int main() {
 
 - Configure log levels per environment
 - Use patterns for consistent formatting
-- Create logs directory before logging
-- Monitor log file sizes and disk usage
+- On mobile call `setAppLogDirectory`; use `defaultLogFilePath` for durable logs
+- Monitor log file sizes and disk usage (no built-in rotation)
+- Always `shutdown()` (or `flush()`) so async queues drain
 
 ## Integration
 

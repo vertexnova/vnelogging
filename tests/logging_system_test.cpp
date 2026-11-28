@@ -1,11 +1,15 @@
 #include "gtest/gtest.h"
 #include "vertexnova/logging/logging.h"
 
+#include <algorithm>
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
 #include <sstream>
+#include <thread>
+#include <vector>
 
 #include "stream_redirect.h"
 
@@ -57,6 +61,240 @@ class LoggingSystemTest : public ::testing::Test {
 TEST_F(LoggingSystemTest, StartUpAndShutDown) {
     ASSERT_NO_THROW(log::Logging::initialize("test_logger"));
     log::Logging::shutdown();
+}
+
+TEST_F(LoggingSystemTest, GetLoggerBeforeInitializeReturnsNull) {
+    log::Logging::shutdown();  // ensure clean state
+    EXPECT_EQ(log::Logging::getLogger("anything"), nullptr);
+}
+
+TEST_F(LoggingSystemTest, DisabledLevelDoesNotEvaluateArguments) {
+    log::LoggerConfig cfg = log::Logging::defaultLoggerConfig();
+    cfg.name = log::kDefaultLoggerName;
+    cfg.sink = log::LogSinkType::eConsole;
+    cfg.log_level = log::LogLevel::eWarn;
+    cfg.async = false;
+    log::Logging::configureLogger(cfg);
+
+    std::atomic<int> side_effect{0};
+    auto bump = [&]() {
+        side_effect.fetch_add(1);
+        return "should-not-appear";
+    };
+
+    VNE_LOG_DEBUG << bump();
+    VNE_LOG_INFO << bump();
+    EXPECT_EQ(side_effect.load(), 0);
+
+    VNE_LOG_WARN << bump();
+    EXPECT_EQ(side_effect.load(), 1);
+
+    log::Logging::shutdown();
+}
+
+TEST_F(LoggingSystemTest, ConfigureLoggerTwiceIsIdempotent) {
+    const std::string msg = "once-only";
+    log::LoggerConfig cfg;
+    cfg.name = log::kDefaultLoggerName;
+    cfg.sink = log::LogSinkType::eConsole;
+    cfg.console_pattern = "%v";
+    cfg.log_level = log::LogLevel::eInfo;
+    cfg.async = false;
+
+    log::Logging::configureLogger(cfg);
+    log::Logging::configureLogger(cfg);  // must not duplicate sinks
+
+    clearCapturedOutput();
+    VNE_LOG_INFO << msg;
+
+    const std::string output = capturedConsoleOutput();
+    const auto first = output.find(msg);
+    ASSERT_NE(first, std::string::npos);
+    EXPECT_EQ(output.find(msg, first + msg.size()), std::string::npos);
+
+    log::Logging::shutdown();
+}
+
+TEST_F(LoggingSystemTest, FlushWithoutShutdown) {
+#ifndef VNE_PLATFORM_WEB
+    fs::create_directories(kTestDir);
+    const std::string path = std::string(kTestDir) + "/flush_api.log";
+
+    log::LoggerConfig cfg;
+    cfg.name = log::kDefaultLoggerName;
+    cfg.sink = log::LogSinkType::eFile;
+    cfg.file_path = path;
+    cfg.file_pattern = "%v";
+    cfg.file_append = false;
+    cfg.log_level = log::LogLevel::eTrace;
+    cfg.flush_level = log::LogLevel::eFatal;
+    cfg.async = false;
+    log::Logging::configureLogger(cfg);
+
+    VNE_LOG_INFO << "flush-api-line";
+    log::Logging::flush();
+
+    std::ifstream in(path);
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    EXPECT_NE(buffer.str().find("flush-api-line"), std::string::npos);
+
+    log::Logging::flush(log::kDefaultLoggerName);
+    log::Logging::shutdown();
+#endif
+}
+
+TEST_F(LoggingSystemTest, UnbracedIfElseCompiles) {
+    log::LoggerConfig cfg = log::Logging::defaultLoggerConfig();
+    cfg.name = log::kDefaultLoggerName;
+    cfg.sink = log::LogSinkType::eConsole;
+    cfg.log_level = log::LogLevel::eInfo;
+    cfg.async = false;
+    log::Logging::configureLogger(cfg);
+
+    const bool cond = true;
+    // Must not trigger -Wdangling-else with the for-init macro form.
+    if (cond)
+        VNE_LOG_INFO << "then-branch";
+    else
+        VNE_LOG_INFO << "else-branch";
+
+    if (!cond)
+        VNE_LOG_WARN << "should-skip";
+    else
+        VNE_LOG_INFO << "else-taken";
+
+    log::Logging::shutdown();
+}
+
+TEST_F(LoggingSystemTest, ConcurrentConfigureWhileLogging) {
+#ifndef VNE_PLATFORM_WEB
+    fs::create_directories(kTestDir);
+    const std::string path_a = std::string(kTestDir) + "/concurrent_a.log";
+    const std::string path_b = std::string(kTestDir) + "/concurrent_b.log";
+
+    auto make_cfg = [](const std::string& path) {
+        log::LoggerConfig cfg;
+        cfg.name = log::kDefaultLoggerName;
+        cfg.sink = log::LogSinkType::eFile;
+        cfg.file_path = path;
+        cfg.file_pattern = "%v";
+        cfg.file_append = false;
+        cfg.log_level = log::LogLevel::eTrace;
+        cfg.flush_level = log::LogLevel::eFatal;
+        cfg.async = true;
+        return cfg;
+    };
+
+    log::Logging::configureLogger(make_cfg(path_a));
+
+    std::atomic<bool> run{true};
+    std::atomic<int> logged{0};
+    std::thread producer([&]() {
+        while (run.load(std::memory_order_acquire)) {
+            VNE_LOG_INFO << "msg-" << logged.fetch_add(1, std::memory_order_acq_rel);
+            std::this_thread::yield();
+        }
+    });
+
+    // Wait until the producer has logged at least once before reconfiguring.
+    while (logged.load(std::memory_order_acquire) < 1) {
+        std::this_thread::yield();
+    }
+
+    constexpr int kRounds = 20;
+    for (int round = 0; round < kRounds; ++round) {
+        const int before = logged.load(std::memory_order_acquire);
+        log::Logging::configureLogger(make_cfg((round % 2 == 0) ? path_a : path_b));
+        // Require at least one producer log after this replacement so the test
+        // cannot pass without exercising overlap with concurrent logging.
+        while (logged.load(std::memory_order_acquire) <= before) {
+            std::this_thread::yield();
+        }
+    }
+
+    run.store(false, std::memory_order_release);
+    producer.join();
+    EXPECT_GE(logged.load(std::memory_order_acquire), kRounds + 1);
+    log::Logging::flush();
+    log::Logging::shutdown();
+#endif
+}
+
+TEST_F(LoggingSystemTest, GetLogManagerByValue) {
+    EXPECT_EQ(log::Logging::getLogManager(), nullptr);
+    log::Logging::initialize(log::kDefaultLoggerName);
+    auto manager = log::Logging::getLogManager();
+    ASSERT_NE(manager, nullptr);
+    EXPECT_NE(manager->getLogger(log::kDefaultLoggerName), nullptr);
+    log::Logging::shutdown();
+    EXPECT_EQ(log::Logging::getLogManager(), nullptr);
+}
+
+TEST_F(LoggingSystemTest, FatalFlushesFileSink) {
+#ifndef VNE_PLATFORM_WEB
+    fs::create_directories(kTestDir);
+    const std::string path = std::string(kTestDir) + "/fatal_flush.log";
+
+    log::LoggerConfig cfg;
+    cfg.name = log::kDefaultLoggerName;
+    cfg.sink = log::LogSinkType::eFile;
+    cfg.file_path = path;
+    cfg.file_pattern = "%v";
+    cfg.file_append = false;
+    cfg.log_level = log::LogLevel::eTrace;
+    cfg.flush_level = log::LogLevel::eFatal;
+    // Sync so FATAL + flushAll is observable without racing the async worker flush path.
+    cfg.async = false;
+    log::Logging::configureLogger(cfg);
+
+    VNE_LOG_INFO << "before-fatal";
+    VNE_LOG_FATAL << "fatal-line";
+    // Do not call flush/shutdown — FATAL must have already flushed.
+
+    std::ifstream in(path);
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    const std::string content = buffer.str();
+    EXPECT_NE(content.find("before-fatal"), std::string::npos);
+    EXPECT_NE(content.find("fatal-line"), std::string::npos);
+
+    log::Logging::shutdown();
+#endif
+}
+
+TEST_F(LoggingSystemTest, FatalFlushesAsyncFileSink) {
+#ifndef VNE_PLATFORM_WEB
+    fs::create_directories(kTestDir);
+    const std::string path = std::string(kTestDir) + "/fatal_async_flush.log";
+
+    log::LoggerConfig cfg;
+    cfg.name = log::kDefaultLoggerName;
+    cfg.sink = log::LogSinkType::eFile;
+    cfg.file_path = path;
+    cfg.file_pattern = "%v";
+    cfg.file_append = false;
+    cfg.log_level = log::LogLevel::eTrace;
+    cfg.flush_level = log::LogLevel::eFatal;
+    cfg.async = true;
+    log::Logging::configureLogger(cfg);
+
+    for (int i = 0; i < 64; ++i) {
+        VNE_LOG_INFO << "async-before-fatal-" << i;
+    }
+    VNE_LOG_FATAL << "async-fatal-line";
+    // Do not call flush/shutdown — FATAL must have already drained in-flight tasks and flushed.
+
+    std::ifstream in(path);
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    const std::string content = buffer.str();
+    EXPECT_NE(content.find("async-before-fatal-0"), std::string::npos);
+    EXPECT_NE(content.find("async-before-fatal-63"), std::string::npos);
+    EXPECT_NE(content.find("async-fatal-line"), std::string::npos);
+
+    log::Logging::shutdown();
+#endif
 }
 
 TEST_F(LoggingSystemTest, ConfigureLoggerAndLogMessage) {

@@ -17,6 +17,10 @@
 #include <memory>
 #include <sstream>
 
+#if defined(__ANDROID__)
+#include <android/log.h>
+#endif
+
 namespace vne {  // Outer namespace
 namespace log {  // Inner namespace
 
@@ -35,6 +39,35 @@ void ConsoleLogSink::log(const std::string& name,
     std::string formatted_log =
         LogFormatter::format(name, level, time_stamp_type, message, file, function, line, pattern_);
 
+#if defined(__ANDROID__)
+    // stdout/stderr are discarded on Android; route to logcat instead.
+    android_LogPriority priority = ANDROID_LOG_INFO;
+    switch (level) {
+        case LogLevel::eTrace:
+            priority = ANDROID_LOG_VERBOSE;
+            break;
+        case LogLevel::eDebug:
+            priority = ANDROID_LOG_DEBUG;
+            break;
+        case LogLevel::eInfo:
+            priority = ANDROID_LOG_INFO;
+            break;
+        case LogLevel::eWarn:
+            priority = ANDROID_LOG_WARN;
+            break;
+        case LogLevel::eError:
+            priority = ANDROID_LOG_ERROR;
+            break;
+        case LogLevel::eFatal:
+            priority = ANDROID_LOG_FATAL;
+            break;
+        default:
+            priority = ANDROID_LOG_INFO;
+            break;
+    }
+    const char* tag = name.empty() ? "vnelogging" : name.c_str();
+    __android_log_write(priority, tag, formatted_log.c_str());
+#else
     // Define colors for each log level
     TextColor color;
     switch (level) {
@@ -72,14 +105,20 @@ void ConsoleLogSink::log(const std::string& name,
     } else {
         std::cout << output;
     }
+#endif
 }
 
 void ConsoleLogSink::flush() {
+#if !defined(__ANDROID__)
     std::cout.flush();
     std::cerr.flush();
+#endif
 }
 
 void ConsoleLogSink::flush(LogLevel level) {
+#if defined(__ANDROID__)
+    (void)level;
+#else
     if (level >= LogLevel::eError) {
         // Error-triggered flush must drain stdout too — prior info/warn lines may still
         // be buffered on cout when the error is written to cerr (e.g. before crash).
@@ -88,6 +127,7 @@ void ConsoleLogSink::flush(LogLevel level) {
     } else {
         std::cout.flush();
     }
+#endif
 }
 
 std::string ConsoleLogSink::getPattern() const {

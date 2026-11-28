@@ -16,6 +16,7 @@
 #include <iomanip>
 #include <sstream>
 #include <memory>
+#include <cstdint>
 
 namespace vne::log {
 
@@ -91,33 +92,85 @@ class VNE_LOGGING_API TimeProvider : public ITimeProvider {
 /**
  * @class TimeStamp
  * @brief Generates timestamps based on the specified type (local or UTC).
+ *
+ * Default construction reuses a shared TimeProvider (no per-call allocation).
+ * Output format is "YYYY-MM-DD HH:MM:SS.mmm".
  */
 class VNE_LOGGING_API TimeStamp {
    public:
     /**
      * @brief Constructor for TimeStamp.
      * @param type The type of timestamp to generate (local or UTC).
-     * @param provider A shared pointer to a ITimeProvider instance.
+     * @param provider Optional time provider. When null, a shared default
+     *                 TimeProvider is used (no allocation per call).
      */
-    TimeStamp(TimeStampType type = TimeStampType::eLocal,
-              std::shared_ptr<ITimeProvider> provider = std::make_shared<TimeProvider>())
+    TimeStamp(TimeStampType type = TimeStampType::eLocal, std::shared_ptr<ITimeProvider> provider = nullptr)
         : type_(type)
-        , provider_(std::move(provider)) {}
+        , provider_(provider ? std::move(provider) : defaultProvider()) {}
 
     /**
-     * @brief Get the formatted timestamp as a string.
+     * @brief Format a time_point with millisecond precision.
+     * @param tp The time point to format.
+     * @param type Local or UTC.
+     * @return Formatted string "YYYY-MM-DD HH:MM:SS.mmm".
+     */
+    [[nodiscard]] static std::string formatTimePoint(std::chrono::system_clock::time_point tp,
+                                                     TimeStampType type = TimeStampType::eLocal) {
+        // Floor to whole seconds so pre-epoch fractional times yield a positive
+        // millisecond remainder (e.g. -123ms → .877 on the previous second).
+        const auto boundary = std::chrono::floor<std::chrono::seconds>(tp);
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(tp - boundary);
+        const std::time_t now_c = std::chrono::system_clock::to_time_t(boundary);
+
+        std::tm result{};
+#ifdef _WIN32
+        if (type == TimeStampType::eLocal) {
+            localtime_s(&result, &now_c);
+        } else {
+            gmtime_s(&result, &now_c);
+        }
+#else
+        if (type == TimeStampType::eLocal) {
+            localtime_r(&now_c, &result);
+        } else {
+            gmtime_r(&now_c, &result);
+        }
+#endif
+
+        std::ostringstream time_stream;
+        time_stream << std::put_time(&result, "%Y-%m-%d %H:%M:%S") << '.' << std::setfill('0') << std::setw(3)
+                    << static_cast<int>(ms.count());
+        return time_stream.str();
+    }
+
+    /**
+     * @brief Get the formatted timestamp as a string (with milliseconds).
+     *
+     * When using a custom ITimeProvider (tests), milliseconds are ".000"
+     * because time_t only has second resolution.
+     *
      * @return The formatted timestamp string.
      */
     [[nodiscard]] std::string getTimeStamp() const {
+        // Prefer system-clock path with real milliseconds when using the default provider.
+        if (provider_ == defaultProvider()) {
+            return formatTimePoint(std::chrono::system_clock::now(), type_);
+        }
+
         auto now_c = provider_->now();
         std::tm* ptm = (type_ == TimeStampType::eLocal) ? provider_->localTime(&now_c) : provider_->gmTime(&now_c);
 
         std::ostringstream time_stream;
-        time_stream << std::put_time(ptm, "%Y-%m-%d %H:%M:%S");
+        time_stream << std::put_time(ptm, "%Y-%m-%d %H:%M:%S") << ".000";
         return time_stream.str();
     }
 
    private:
+    static std::shared_ptr<ITimeProvider> defaultProvider() {
+        static auto s_provider = std::make_shared<TimeProvider>();
+        return s_provider;
+    }
+
     TimeStampType type_;                       //!< The type of timestamp to generate
     std::shared_ptr<ITimeProvider> provider_;  //!< The time provider instance
 };

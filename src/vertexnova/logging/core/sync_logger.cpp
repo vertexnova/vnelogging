@@ -22,6 +22,7 @@ SyncLogger::SyncLogger(std::string logger_name)
 SyncLogger::~SyncLogger() {}
 
 void SyncLogger::addLogSink(std::unique_ptr<ILogSink> log_sink) {
+    std::lock_guard<std::mutex> lock(mutex_);
     log_sinks_.push_back(std::move(log_sink));
 }
 
@@ -30,19 +31,19 @@ const std::vector<std::unique_ptr<ILogSink>>& SyncLogger::getLogSinks() const {
 }
 
 void SyncLogger::setCurrentLogLevel(LogLevel level) {
-    current_log_level_ = level;
+    current_log_level_.store(level, std::memory_order_relaxed);
 }
 
 LogLevel SyncLogger::getCurrentLogLevel() const {
-    return current_log_level_;
+    return current_log_level_.load(std::memory_order_relaxed);
 }
 
 void SyncLogger::setFlushLevel(LogLevel level) {
-    flush_level_ = level;
+    flush_level_.store(level, std::memory_order_relaxed);
 }
 
 LogLevel SyncLogger::getFlushLevel() const {
-    return flush_level_;
+    return flush_level_.load(std::memory_order_relaxed);
 }
 
 void SyncLogger::log(const std::string& category_name,
@@ -52,12 +53,12 @@ void SyncLogger::log(const std::string& category_name,
                      const std::string& file,
                      const std::string& function,
                      uint32_t line) {
-    if (level >= current_log_level_) {
+    if (level >= current_log_level_.load(std::memory_order_relaxed)) {
         std::lock_guard<std::mutex> lock(mutex_);
         for (auto& sink : log_sinks_) {
             sink->log(category_name, level, time_stamp_type, message, file, function, line);
         }
-        if (level >= flush_level_) {
+        if (level >= flush_level_.load(std::memory_order_relaxed)) {
             for (auto& sink : log_sinks_) {
                 sink->flush(level);
             }

@@ -265,7 +265,10 @@ jobs:
 
       - name: Generate Coverage Report
         run: |
-          lcov --capture --directory build/shared/Debug --output-file coverage.info --ignore-errors mismatch,unused
+          # GCC 15 / libstdc++ can emit negative or inconsistent hit counts in
+          # system headers (e.g. gthr-default.h); ignore those for capture.
+          lcov --capture --directory build/shared/Debug --output-file coverage.info \
+            --ignore-errors mismatch,unused,negative,inconsistent
           lcov --remove coverage.info \
             '/usr/*' \
             '*/tests/*' \
@@ -274,8 +277,8 @@ jobs:
             '*/_deps/*' \
             '*/googletest/*' \
             '*/googlemock/*' \
-            --output-file coverage.info --ignore-errors mismatch,unused
-          lcov --list coverage.info --ignore-errors mismatch,unused
+            --output-file coverage.info --ignore-errors mismatch,unused,negative,inconsistent
+          lcov --list coverage.info --ignore-errors mismatch,unused,negative,inconsistent
 
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v5
@@ -379,15 +382,16 @@ jobs:
 
       - name: Configure CMake (Emscripten)
         run: |
-          cmake -B build/shared/Release -S . \
+          # Static .a — same as release-please web artifacts (linked into final wasm).
+          cmake -B build/static/Release -S . \
             -DCMAKE_TOOLCHAIN_FILE="$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake" \
             -DCMAKE_BUILD_TYPE=Release \
             -DVNE_LOGGING_CI=ON \
-            -DVNE_LOGGING_LIB_TYPE=shared \
+            -DVNE_LOGGING_LIB_TYPE=static \
             -DENABLE_IPO=OFF
 
       - name: Build
-        run: cmake --build build/shared/Release --parallel
+        run: cmake --build build/static/Release --parallel
 
   build-ios:
     name: "Build / iOS"

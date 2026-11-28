@@ -1,11 +1,13 @@
 # Performance
 
-## Benchmark (Apple M3 Pro, Release build)
+## Benchmark (Apple M3 Pro, Release build, `04_Benchmark`)
 
 | Mode | Throughput | Latency |
 |------|------------|---------|
-| Synchronous | ~500K logs/sec | ~2 μs/log |
-| Asynchronous | ~1.2M logs/sec | ~0.8 μs/log |
+| Synchronous | ~400K logs/sec | ~2.4 μs/log |
+| Asynchronous | ~2.2M logs/sec | ~0.4 μs/log |
+
+**Always measure with Release** (`-DCMAKE_BUILD_TYPE=Release`). Qt Creator Debug runs are much slower and are not comparable to README numbers.
 
 ## When to use which
 
@@ -17,6 +19,7 @@
 
 ## Tips
 
-- Use `config.async = true` for production workloads
+- Use `config.async = true` for production / render-thread workloads
 - Set `flush_level = LogLevel::eError` so errors flush immediately
-- Use `log_level` to filter in production (e.g. eInfo) and avoid DEBUG/TRACE overhead
+- Use `log_level` to filter in production (e.g. eInfo) — disabled macros skip argument evaluation
+- Call `Logging::flush()` or `shutdown()` to drain async queues before exit

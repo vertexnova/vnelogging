@@ -186,7 +186,9 @@ fi
 if ! command -v cl &> /dev/null; then
   echo "Error: Visual Studio compiler 'cl' not found in PATH"
   echo "Please run this script from a Visual Studio Developer Command Prompt"
-  echo "Or run: 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat'"
+  echo "Or run VsDevCmd.bat from your VS install (2022 or 2026), e.g.:"
+  echo "  'C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\Common7\\Tools\\VsDevCmd.bat'"
+  echo "  'C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\Common7\\Tools\\VsDevCmd.bat'"
   echo "Then try again."
   exit 1
 fi
@@ -206,13 +208,14 @@ if [ "$COMPILER" = "cl" ]; then
     COMPILER_VERSION=$(echo "$COMPILER_OUTPUT" | awk '{print $3}' | sed 's/[^0-9.]//g')
   fi
   if [ -z "$COMPILER_VERSION" ]; then
-    if [ -d "/c/Program Files/Microsoft Visual Studio/2022" ]; then
+    if [ -d "/c/Program Files/Microsoft Visual Studio/18" ] || \
+       [ -d "/c/Program Files/Microsoft Visual Studio/2026" ]; then
+      COMPILER_VERSION="2026"
+    elif [ -d "/c/Program Files/Microsoft Visual Studio/2022" ] || \
+         [ -d "/c/Program Files (x86)/Microsoft Visual Studio/2022" ]; then
       COMPILER_VERSION="2022"
-    elif [ -d "/c/Program Files (x86)/Microsoft Visual Studio/2022" ]; then
-      COMPILER_VERSION="2022"
-    elif [ -d "/c/Program Files/Microsoft Visual Studio/2019" ]; then
-      COMPILER_VERSION="2019"
-    elif [ -d "/c/Program Files (x86)/Microsoft Visual Studio/2019" ]; then
+    elif [ -d "/c/Program Files/Microsoft Visual Studio/2019" ] || \
+         [ -d "/c/Program Files (x86)/Microsoft Visual Studio/2019" ]; then
       COMPILER_VERSION="2019"
     fi
   fi
@@ -237,7 +240,10 @@ BUILD_DIR="$PROJECT_ROOT/build/${LIB_TYPE}/${BUILD_TYPE}/build-windows-$COMPILER
 build_cmake_command() {
   local args=()
   args+=("cmake")
-  args+=("-G" "Visual Studio 17 2022")
+  # Do not hardcode "Visual Studio 17 2022" — GitHub windows-latest and local
+  # installs may only have VS 2026. CMake selects the newest installed VS.
+  # Ignore any non-Visual-Studio CMAKE_GENERATOR override (e.g. Ninja) since
+  # -A x64 requires a Visual Studio generator.
   args+=("-A" "x64")
   args+=("-DCMAKE_BUILD_TYPE=$BUILD_TYPE")
   args+=("-DCMAKE_C_COMPILER=cl")
@@ -245,7 +251,12 @@ build_cmake_command() {
   args+=("-DBUILD_TESTS=ON")
   args+=("-DVNE_LOGGING_LIB_TYPE=$LIB_TYPE")
   args+=("$PROJECT_ROOT")
-  "${args[@]}"
+  (
+    if [[ -n "${CMAKE_GENERATOR:-}" && "${CMAKE_GENERATOR}" != "Visual Studio "* ]]; then
+      unset CMAKE_GENERATOR
+    fi
+    "${args[@]}"
+  )
   return $?
 }
 

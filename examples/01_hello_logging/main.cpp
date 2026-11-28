@@ -31,7 +31,7 @@ int main() {
     config.name = vne::log::kDefaultLoggerName;
     config.sink = vne::log::LogSinkType::eBoth;
     config.console_pattern = "%x [%l] [%n] %v";
-    config.file_pattern = "%x [%l] [%n] [%c] %v";
+    config.file_pattern = "%x [%l] [%n] %v";
     config.file_path = logs_dir + "/basic_example.log";
     config.log_level = vne::log::LogLevel::eTrace;
     config.async = false;

@@ -14,12 +14,13 @@
 ## Features
 
 - **Dual modes**: Synchronous (debugging) and asynchronous (production)
-- **Multiple sinks**: Console (with colors) and file output
-- **Thread-safe**: Safe concurrent logging
+- **Free when disabled**: streamed args are not evaluated below `log_level`
+- **Multiple sinks**: Console (colors; Android → logcat) and file output
+- **Thread-safe**: Concurrent logging; async flush/stop drain safely
 - **Stream API**: `VNE_LOG_INFO << "message" << value;`
-- **Customizable patterns**: Timestamp, level, thread ID, file, line
+- **Millisecond timestamps**: `%x` → `YYYY-MM-DD HH:MM:SS.mmm`
 - **Multiple loggers**: Separate loggers for subsystems (physics, render, etc.)
-- **Cross-platform**: Linux, macOS, Windows, iOS, Android, Web
+- **Cross-platform**: Linux, macOS, Windows, iOS, Android, Web (`setAppLogDirectory` on mobile)
 
 ---
 
@@ -32,6 +33,7 @@ namespace { CREATE_VNE_LOGGER_CATEGORY("app") }
 
 int main() {
     vne::log::LoggerConfig config;
+    config.name = vne::log::kDefaultLoggerName;
     config.sink = vne::log::LogSinkType::eBoth;
     config.file_path = "app.log";
     config.log_level = vne::log::LogLevel::eDebug;

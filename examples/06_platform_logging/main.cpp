@@ -64,8 +64,6 @@
  * ----------------------------------------------------------------------
  */
 
-#include <filesystem>
-
 #include <vertexnova/logging/logging.h>
 
 namespace {
@@ -100,9 +98,8 @@ int main() {
 
     vne::log::LoggerConfig config = vne::log::Logging::defaultLoggerConfig();
     config.sink = chooseSink();
-    if (!log_dir.empty()) {
-        config.file_path = (std::filesystem::path(log_dir) / "platform_example.log").string();
-    }
+    // Empty file_path is also resolved by configureLogger via defaultLogFilePath("vne.log").
+    config.file_path = vne::log::Logging::defaultLogFilePath("platform_example.log");
     config.log_level = vne::log::LogLevel::eTrace;
     config.file_append = false;  // overwrite on each launch; set true to keep history across runs
 

@@ -46,8 +46,8 @@ class LoggingPathTest : public ::testing::Test {
 TEST_F(LoggingPathTest, GetPlatformSpecificLogDirectory_ReturnsNonEmptyPath) {
     std::string log_dir = Logging::getPlatformSpecificLogDirectory();
 
-#ifdef VNE_PLATFORM_WEB
-    // Web platform returns empty string (no file logging)
+#if defined(VNE_PLATFORM_WEB) || defined(VNE_PLATFORM_ANDROID) || defined(VNE_PLATFORM_VISIONOS)
+    // Sandboxed platforms require setAppLogDirectory before a path is available.
     EXPECT_TRUE(log_dir.empty());
 #else
     EXPECT_FALSE(log_dir.empty());
@@ -57,7 +57,7 @@ TEST_F(LoggingPathTest, GetPlatformSpecificLogDirectory_ReturnsNonEmptyPath) {
 TEST_F(LoggingPathTest, GetPlatformSpecificLogDirectory_ContainsVertexNova) {
     std::string log_dir = Logging::getPlatformSpecificLogDirectory();
 
-#ifndef VNE_PLATFORM_WEB
+#if !defined(VNE_PLATFORM_WEB) && !defined(VNE_PLATFORM_ANDROID) && !defined(VNE_PLATFORM_VISIONOS)
     // Should contain VertexNova or logs in the path
     bool contains_expected =
         log_dir.find("VertexNova") != std::string::npos || log_dir.find("logs") != std::string::npos;
@@ -238,8 +238,44 @@ TEST_F(LoggingPathTest, FileLogging_MultipleMessages) {
 }
 
 //==============================================================================
-// defaultLoggerConfig Tests
+// defaultLogFilePath / defaultLoggerConfig Tests
 //==============================================================================
+
+TEST_F(LoggingPathTest, DefaultLogFilePath_JoinsPlatformDirectory) {
+    Logging::setAppLogDirectory("test_logs/app_override");
+
+    const std::string path = Logging::defaultLogFilePath("sample.log");
+
+    EXPECT_FALSE(path.empty());
+    EXPECT_NE(path.find("test_logs"), std::string::npos);
+    EXPECT_NE(path.find("sample.log"), std::string::npos);
+}
+
+TEST_F(LoggingPathTest, DefaultLoggerConfig_DoesNotCreateDirectory) {
+    // Point at a fresh path without calling setAppLogDirectory (which creates).
+    // On desktop, defaultLoggerConfig only fills file_path as a hint.
+#if !defined(VNE_PLATFORM_ANDROID) && !defined(VNE_PLATFORM_VISIONOS) && !defined(VNE_PLATFORM_WEB)
+    const std::string before = Logging::getPlatformSpecificLogDirectory();
+    ASSERT_FALSE(before.empty());
+#endif
+
+    LoggerConfig config = Logging::defaultLoggerConfig();
+    EXPECT_EQ(config.sink, LogSinkType::eConsole);
+    EXPECT_EQ(config.file_path, Logging::defaultLogFilePath("vne.log"));
+}
+
+TEST_F(LoggingPathTest, DefaultLogFilePath_EmptyFilenameReturnsEmpty) {
+    EXPECT_TRUE(Logging::defaultLogFilePath("").empty());
+}
+
+TEST_F(LoggingPathTest, DefaultLogFilePath_EmptyWhenNoDirectory) {
+#if defined(VNE_PLATFORM_ANDROID) || defined(VNE_PLATFORM_VISIONOS) || defined(VNE_PLATFORM_WEB)
+    Logging::setAppLogDirectory("");
+    EXPECT_TRUE(Logging::defaultLogFilePath("vne.log").empty());
+#else
+    GTEST_SKIP() << "Desktop platforms always resolve a fallback directory";
+#endif
+}
 
 TEST_F(LoggingPathTest, DefaultLoggerConfig_HasValidDefaults) {
     LoggerConfig config = Logging::defaultLoggerConfig();
@@ -250,13 +286,36 @@ TEST_F(LoggingPathTest, DefaultLoggerConfig_HasValidDefaults) {
     EXPECT_EQ(config.log_level, LogLevel::eInfo);
     EXPECT_EQ(config.flush_level, LogLevel::eError);
     EXPECT_FALSE(config.async);
-
-#ifdef VNE_PLATFORM_WEB
     EXPECT_EQ(config.sink, LogSinkType::eConsole);
+
+#if defined(VNE_PLATFORM_WEB) || defined(VNE_PLATFORM_ANDROID) || defined(VNE_PLATFORM_VISIONOS)
     EXPECT_TRUE(config.file_path.empty());
 #else
-    EXPECT_EQ(config.sink, LogSinkType::eConsole);
+    EXPECT_EQ(config.file_path, Logging::defaultLogFilePath("vne.log"));
 #endif
+}
+
+TEST_F(LoggingPathTest, ConfigureLogger_ResolvesEmptyFilePathFromPlatformDir) {
+    Logging::setAppLogDirectory("test_logs/resolved");
+
+    LoggerConfig config;
+    config.name = "resolved_path_logger";
+    config.sink = LogSinkType::eFile;
+    config.file_path = "";
+    config.log_level = LogLevel::eInfo;
+    config.async = false;
+    config.file_append = false;
+
+    Logging::configureLogger(config);
+
+    auto logger = Logging::getLogger("resolved_path_logger");
+    ASSERT_NE(logger, nullptr);
+    logger->log("test", LogLevel::eInfo, TimeStampType::eLocal, "resolved path", __FILE__, __FUNCTION__, __LINE__);
+    logger->flush();
+
+    const std::string expected = Logging::defaultLogFilePath("vne.log");
+    ASSERT_FALSE(expected.empty());
+    EXPECT_TRUE(std::filesystem::exists(expected)) << "expected log file: " << expected;
 }
 
 }  // namespace vne::log

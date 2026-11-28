@@ -81,7 +81,7 @@ jobs:
             cpp: ""
           - platform: web-emscripten
             runner: ubuntu-latest
-            build_dir: build/shared/Release
+            build_dir: build/static/Release
             c: ""
             cpp: ""
           - platform: ios-static
@@ -157,7 +157,10 @@ jobs:
           fi
           BUILD_DIR="${{ matrix.build_dir }}"
           if [[ "${{ runner.os }}" == "Windows" ]]; then
-            cmake -B "$BUILD_DIR" -S . -G "Visual Studio 17 2022" -A x64 \
+            # Do not pin "Visual Studio 17 2022" — windows-latest ships VS 2026 only
+            # (runner-images#14017). Let CMake pick the installed VS generator; -A x64
+            # matches ci.yml and survives future image bumps.
+            cmake -B "$BUILD_DIR" -S . -A x64 \
               -DCMAKE_BUILD_TYPE=Release \
               -DVNE_LOGGING_DEV=OFF \
               -DVNE_LOGGING_LIB_TYPE=shared \
@@ -212,11 +215,13 @@ jobs:
         env:
           INSTALL_PREFIX: ${{ github.workspace }}/install
         run: |
+          # Static .a is the supported Web artifact (linked into the final wasm).
+          # Shared builds install libvnelogging.so, which fails the .wasm/.a/.js check.
           cmake -B "${{ matrix.build_dir }}" -S . \
             -DCMAKE_TOOLCHAIN_FILE="$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake" \
             -DCMAKE_BUILD_TYPE=Release \
             -DVNE_LOGGING_DEV=OFF \
-            -DVNE_LOGGING_LIB_TYPE=shared \
+            -DVNE_LOGGING_LIB_TYPE=static \
             -DBUILD_TESTS=OFF \
             -DVNE_LOGGING_TESTS=OFF \
             -DBUILD_EXAMPLES=OFF \

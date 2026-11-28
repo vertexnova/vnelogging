@@ -26,14 +26,14 @@ cmake --build .
 ## Expected Output
 
 ```
-2026-01-24 02:17:24 [TRACE] [basic.example] This is a trace message - most detailed level
-2026-01-24 02:17:24 [DEBUG] [basic.example] This is a debug message - useful for debugging
-2026-01-24 02:17:24 [INFO] [basic.example] This is an info message - general information
-2026-01-24 02:17:24 [WARN] [basic.example] This is a warning message - something might be wrong
-2026-01-24 02:17:24 [ERROR] [basic.example] This is an error message - something went wrong
-2026-01-24 02:17:24 [FATAL] [basic.example] This is a fatal message - critical failure
-2026-01-24 02:17:24 [INFO] [basic.example] User: Alice, Count: 42
-2026-01-24 02:17:24 [DEBUG] [basic.example] Debug mode is enabled
+2026-11-27 23:51:18.732 [TRACE] [basic.example] This is a trace message - most detailed level
+2026-11-27 23:51:18.732 [DEBUG] [basic.example] This is a debug message - useful for debugging
+2026-11-27 23:51:18.732 [INFO] [basic.example] This is an info message - general information
+2026-11-27 23:51:18.732 [WARN] [basic.example] This is a warning message - something might be wrong
+2026-11-27 23:51:18.732 [ERROR] [basic.example] This is an error message - something went wrong
+2026-11-27 23:51:18.732 [FATAL] [basic.example] This is a fatal message - critical failure
+2026-11-27 23:51:18.732 [INFO] [basic.example] User: Alice, Count: 42
+2026-11-27 23:51:18.732 [DEBUG] [basic.example] Debug mode is enabled
 ```
 
 A file `logs/basic_example.log` will also be created with the same messages.
