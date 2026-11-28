@@ -12,16 +12,16 @@ Generate API documentation with Doxygen:
 
 ```bash
 cmake -DENABLE_DOXYGEN=ON -B build
-cmake --build build --target docs
+cmake --build build --target doc_doxygen
 ```
 
 Or use the script:
 
 ```bash
-./scripts/generate-docs.sh --api-only
+./scripts/tools/generate-docs.sh --api-only
 ```
 
-Documentation will be available at `build/docs/html/index.html`.
+Documentation will be available at `build/docs/docs/html/index.html` (script default build dir).
 
 ## Requirements
 

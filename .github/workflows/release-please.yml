@@ -334,7 +334,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bash scripts/ci_verify_vnelogging_package.sh "${{ github.workspace }}/install" "${{ github.workspace }}"
+          bash scripts/ci/verify_vnelogging_package.sh "${{ github.workspace }}/install" "${{ github.workspace }}"
 
       - name: Compute artifact detail suffix
         shell: bash
@@ -343,7 +343,7 @@ jobs:
           ANDROID_PLATFORM: ${{ matrix.android_platform }}
         run: |
           set -euo pipefail
-          "${GITHUB_WORKSPACE}/scripts/ci_artifact_detail.sh" "${{ matrix.platform }}"
+          "${GITHUB_WORKSPACE}/scripts/ci/artifact_detail.sh" "${{ matrix.platform }}"
 
       - name: Package artifact
         shell: bash

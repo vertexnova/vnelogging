@@ -1,409 +1,184 @@
 # VneLogging Scripts
 
-This directory contains utility scripts for building, testing, and maintaining the VneLogging library.
+Build scripts for Linux, macOS, iOS, visionOS, Android, Windows, and WebAssembly, plus
+formatting and documentation helpers. Every bash and Python script prints its full option
+list with `-h`.
+
+## Layout
+
+| Path | Contents |
+|------|----------|
+| `scripts/` | Platform builds (`build_*.sh` / `.py`), `format.sh` + `clang_formatter.py` |
+| `scripts/lib/` | Shared bash helpers (`common.sh`): logging, option parsing, CMake and Xcode steps |
+| `scripts/ci/` | CI-only helpers (install-tree verify, release artifact slug) |
+| `scripts/tools/` | Docs generation |
+
+Day-to-day entry points (platform builds and formatting) stay at `scripts/` so the commands
+stay short. Everything else is grouped by role.
+
+Scripts work from any directory: bash scripts find the repository root through
+`lib/common.sh`, Python scripts from their own location.
+
+---
+
+## Formatting
+
+### `format.sh` / `clang_formatter.py`
+
+```bash
+./scripts/format.sh            # reformat everything in place
+./scripts/format.sh --check    # check only; exit 1 when a file needs formatting (what CI runs)
+```
+
+`format.sh` runs `clang_formatter.py all`, which formats C/C++ under `src/`, `include/`,
+`tests/`, and `examples/`. It uses the repository [`.clang-format`](../.clang-format) and
+prefers LLVM clang-format 17 (CI version). Apple's clang-format is skipped when a
+CI-compatible binary is found.
+
+```bash
+python3 scripts/clang_formatter.py src
+python3 scripts/clang_formatter.py --file src/vertexnova/logging/logging.cpp
+python3 scripts/clang_formatter.py all --dry-run --verbose
+```
+
+---
 
 ## Build Scripts
 
-### Linux Build (`build_linux.sh`)
+All bash build scripts share these options: `-t` build type
+(`Debug|Release|RelWithDebInfo|MinSizeRel`), `-a` action, `-l` lib type (`static|shared`,
+default `static`), `-j` jobs, `-clean`, `--dev` (tests + examples), `--with-tests`,
+`--with-examples`, `--no-tests`, `--no-examples`, `--library-only`, `-h`. Use `-clean` after
+toggling test or example flags, because CMake caches them.
 
-Builds VneLogging on Linux using GCC or Clang.
+Scripts always pass `-DVNE_LOGGING_DEV=OFF` with explicit `-DBUILD_TESTS` /
+`-DVNE_LOGGING_TESTS` / `-DBUILD_EXAMPLES` so `--no-tests`, `--no-examples`, and
+`--library-only` take effect (CMake's top-level `VNE_LOGGING_DEV=ON` would otherwise FORCE
+them on).
+
+### Linux (`build_linux.sh`)
 
 ```bash
-# Basic build
-./scripts/build_linux.sh -t Debug -a configure_and_build
-
-# Select compiler and parallel jobs
-./scripts/build_linux.sh -c clang -j 20 -t Release
-
-# Interactive mode
+./scripts/build_linux.sh -t Debug -a configure_and_build --dev
+./scripts/build_linux.sh -c clang -j 20 -t Release --with-examples
 ./scripts/build_linux.sh -interactive
-
-# Clean build
 ./scripts/build_linux.sh -clean -t Debug
 ```
 
-**Options:**
-- `-t, --build-type <type>` - Build type: Debug, Release, RelWithDebInfo, MinSizeRel
-- `-c, --compiler <compiler>` - Compiler: gcc or clang
-- `-a, --action <action>` - Action: configure, build, configure_and_build, test
-- `-j, --jobs <N>` - Number of parallel jobs
-- `-clean` - Clean build directory before building
-- `-interactive` - Interactive mode for configuration
-- `-h, --help` - Show help message
+Tests and examples are on by default. Extra options: `-c gcc|clang`, `-interactive`.
+Actions: `configure | build | configure_and_build | test`.
 
-### macOS Build (`build_macos.sh`)
+Output: `build/<lib>/<type>/build-linux-<compiler>-<version>/`.
 
-Builds VneLogging on macOS using Clang or Xcode.
+### macOS (`build_macos.sh`)
 
 ```bash
-# Basic build
-./scripts/build_macos.sh -t Debug -a configure_and_build
-
-# Generate Xcode project
-./scripts/build_macos.sh -xcode -t Release
-
-# Interactive mode
-./scripts/build_macos.sh -interactive
+./scripts/build_macos.sh -t Debug -a configure_and_build --dev
+./scripts/build_macos.sh -t Release -a test --with-tests --no-examples
+./scripts/build_macos.sh -t Release --library-only
+./scripts/build_macos.sh -xcode-only -t Debug -clean
 ```
 
-**Options:**
-- `-t, --build-type <type>` - Build type
-- `-xcode` - Generate Xcode project instead of building
-- `-a, --action <action>` - Action: configure, build, configure_and_build, test
-- `-j, --jobs <N>` - Number of parallel jobs
-- `-clean` - Clean build directory
-- `-interactive` - Interactive mode
-- `-h, --help` - Show help
+Command-line builds omit tests and examples unless `--dev`, `--with-tests`, or
+`--with-examples` is given; `-xcode` / `-xcode-only` turn both on unless `--library-only` is
+passed. Extra options: `-xcode`, `-xcode-only`, `-interactive`, `--library-only`.
+Actions: `configure | build | configure_and_build | test | xcode | xcode_build`.
 
-### Windows Build
+Output: `build/<lib>/<type>/build-macos-clang-<ver>/` and `xcode-macos-clang-<ver>/`.
 
-#### Python Script (`build_windows.py`) - Recommended
-
-Native Windows build script with better error handling.
+### iOS (`build_ios.sh`)
 
 ```bash
-# Basic build
-python scripts/build_windows.py -t Debug -a configure_and_build
-
-# Select Visual Studio version
-python scripts/build_windows.py --vs-version 2022 -t Release
-
-# Interactive mode
-python scripts/build_windows.py --interactive
+./scripts/build_ios.sh -xcode-only -t Debug
+./scripts/build_ios.sh -t Release -device -deployment-target 15.0
+./scripts/build_ios.sh -simulator -a configure_and_build --library-only
 ```
 
-**Options:**
-- `-t, --build-type <type>` - Build type
-- `--vs-version <version>` - Visual Studio version (2019, 2022)
-- `-a, --action <action>` - Action: configure, build, configure_and_build, test
-- `-j, --jobs <N>` - Number of parallel jobs
-- `--clean` - Clean build directory
-- `--interactive` - Interactive mode
-- `-h, --help` - Show help
+Uses the Xcode generator. Extra options: `-simulator` (default) / `-device`,
+`-deployment-target` (default `15.0`), `-xcode`, `-xcode-only`, `--library-only`.
+Actions: `configure | build | configure_and_build | test | xcode | xcode_build`.
 
-#### Bash Script (`build_windows.sh`)
-
-For Git Bash or WSL users.
+### visionOS (`build_visionos.sh`)
 
 ```bash
-./scripts/build_windows.sh -t Debug -a configure_and_build
-./scripts/build_windows.sh -j 8 -t Release
+./scripts/build_visionos.sh -xcode-only -t Debug
+./scripts/build_visionos.sh -device -deployment-target 1.0 --library-only
 ```
 
-### Web Build (`build_web.sh`)
+Same shape as iOS. Requires `xros` / `xrsimulator` SDKs. Default deployment target: `1.0`.
 
-Builds VneLogging for Web using Emscripten.
+### Android (`build_android.sh`)
 
 ```bash
-# Basic build
-./scripts/build_web.sh Debug
-
-# Force rebuild with parallel jobs
-./scripts/build_web.sh -f -j4 Release
+./scripts/build_android.sh -t Release -abi arm64-v8a -api 24
+./scripts/build_android.sh -t Debug -abi x86_64 -l shared --with-tests
 ```
 
-**Options:**
-- `<build_type>` - Build type (Debug, Release, etc.)
-- `-f, --force` - Force rebuild
-- `-j, --jobs <N>` - Number of parallel jobs
-- `-h, --help` - Show help
+Library-focused NDK build (no Gradle/APK scaffolding). Discovers
+`ANDROID_NDK_ROOT` / `ANDROID_NDK_HOME` / `ANDROID_HOME`. Supports `-abi arm64-v8a|x86_64`,
+`-api 24` (default). Actions: `configure | build | configure_and_build`.
 
-### iOS Build (`build_ios.sh`)
-
-Builds VneLogging for iOS (Simulator or Device).
+### WebAssembly (`build_wasm.sh`)
 
 ```bash
-# Basic build
-./scripts/build_ios.sh -t Debug -a configure_and_build
-
-# Build for device
-./scripts/build_ios.sh -device -deployment-target 15.0
-
-# Generate Xcode project only
-./scripts/build_ios.sh -xcode-only -t Release
+source /path/to/emsdk/emsdk_env.sh
+./scripts/build_wasm.sh -t Release -a configure_and_build
+./scripts/build_wasm.sh -t Release --with-tests
 ```
 
-**Options:**
-- `-t, --build-type <type>` - Build type
-- `-device` - Build for device (default: simulator)
-- `-deployment-target <version>` - iOS deployment target version
-- `-xcode-only` - Generate Xcode project without building
-- `-a, --action <action>` - Action: configure, build, configure_and_build, test
-- `-j, --jobs <N>` - Number of parallel jobs
-- `-clean` - Clean build directory
-- `-h, --help` - Show help
+Requires an activated Emscripten SDK (`emcc` / `EMSDK` on PATH). Forces `-l static`
+(matching CMake's Emscripten `.a` rule). Does not auto-install emsdk.
 
-## Code Quality Scripts
+Output: `build/wasm/static/<type>/`.
 
-### Code Formatting (`clang_formatter.py`)
-
-Formats C++ source files using clang-format.
+### Windows (`build_windows.sh` / `build_windows.py`)
 
 ```bash
-# Format all default trees: src, include, tests, examples (each if present)
-python scripts/clang_formatter.py all
-
-# Format one directory
-python scripts/clang_formatter.py src
-
-# Format single file
-python scripts/clang_formatter.py --file src/vertexnova/logging/logging.cpp
-
-# Preview changes without modifying files
-python scripts/clang_formatter.py all --dry-run
-
-# Verbose output
-python scripts/clang_formatter.py all --verbose
+# From a VS Developer shell / Git Bash with cl on PATH:
+./scripts/build_windows.sh -t Release -a configure_and_build --with-tests
+python scripts/build_windows.py -t Debug --dev
 ```
 
-**Options:**
-- `<folder>` - Directory to format, or the keyword `all` for standard project folders
-- `--file <file>` - Single file to format
-- `--dry-run` - Preview changes without modifying files
-- `--verbose` - Show verbose output
-- `-h, --help` - Show help
+Does not hardcode a Visual Studio year — CMake picks the installed VS. Non-VS
+`CMAKE_GENERATOR` values are cleared when passing `-A x64`.
 
-### Static Analysis
+Output: `build/<lib>/<type>/build-windows-cl-<version>/`.
 
-#### Combined Analyzer (`static_analyzer.py`)
+---
 
-Runs both cppcheck and clang-tidy analysis.
+## CI Helpers (`scripts/ci/`)
+
+### `verify_vnelogging_package.sh`
+
+Smoke-tests an install prefix with a clean `find_package(VneLogging CONFIG)` consumer:
 
 ```bash
-# Run both analyzers
-python scripts/static_analyzer.py src/vnelogging
-
-# Run only cppcheck
-python scripts/static_analyzer.py src/vnelogging --cppcheck-only
-
-# Run only clang-tidy
-python scripts/static_analyzer.py src/vnelogging --clang-tidy-only
-
-# Analyze single file
-python scripts/static_analyzer.py --file src/vertexnova/logging/logging.cpp
+bash scripts/ci/verify_vnelogging_package.sh /path/to/install /path/to/repo
 ```
 
-**Options:**
-- `<folder>` - Directory to analyze
-- `--file <file>` - Single file to analyze
-- `--cppcheck-only` - Run only cppcheck
-- `--clang-tidy-only` - Run only clang-tidy
-- `--verbose` - Show verbose output
-- `--save-raw-xml` - Keep raw XML report from cppcheck
-- `--save-raw-json` - Keep raw JSON report from clang-tidy
-- `-h, --help` - Show help
+### `artifact_detail.sh`
 
-**Reports:** Generated HTML reports are saved to `build/cppcheck-reports/` and `build/clang-tidy-reports/`
-
-#### Clang-Tidy Analyzer (`clang_tidy_analyzer.py`)
-
-Runs clang-tidy static analysis.
+Computes `ARTIFACT_DETAIL=<slug>` for release tarball names (writes to `GITHUB_ENV` when set):
 
 ```bash
-python scripts/clang_tidy_analyzer.py src/vnelogging
-python scripts/clang_tidy_analyzer.py --file src/vertexnova/logging/logging.cpp --verbose
+./scripts/ci/artifact_detail.sh macos
+./scripts/ci/artifact_detail.sh windows
+ANDROID_PLATFORM=android-24 ./scripts/ci/artifact_detail.sh android
 ```
 
-#### Cppcheck Analyzer (`cppcheck_analyzer.py`)
+Windows slugs detect MSVC/VS version (`msvc19.XX-x64`, `vs2026-x64`, …) instead of a fixed
+`vs2022-x64`.
 
-Runs cppcheck static analysis.
+---
+
+## Tools (`scripts/tools/`)
+
+### `generate-docs.sh`
 
 ```bash
-python scripts/cppcheck_analyzer.py src/vnelogging
-python scripts/cppcheck_analyzer.py --file src/vertexnova/logging/logging.cpp --verbose
+./scripts/tools/generate-docs.sh           # API docs + link check + coverage
+./scripts/tools/generate-docs.sh --api-only
+./scripts/tools/generate-docs.sh --validate
 ```
 
-## Testing Scripts
-
-### Test Filter (`run_google_test_filter.sh`)
-
-Run Google Test with filters to execute specific test cases.
-
-```bash
-# Run all tests
-./scripts/run_google_test_filter.sh build/Debug/build-linux-gcc-12.0.0/bin/TestVneLogging
-
-# Run tests matching a pattern
-./scripts/run_google_test_filter.sh build/Debug/build-linux-gcc-12.0.0/bin/TestVneLogging "LogStream.*"
-
-# List all available tests
-./scripts/run_google_test_filter.sh build/Debug/build-linux-gcc-12.0.0/bin/TestVneLogging --list
-
-# Verbose output
-./scripts/run_google_test_filter.sh build/Debug/build-linux-gcc-12.0.0/bin/TestVneLogging "LogStream.*" --verbose
-```
-
-**Options:**
-- `<test_binary>` - Path to test executable (required)
-- `<filter>` - Test filter pattern (optional)
-- `-l, --list` - List all available tests
-- `-v, --verbose` - Enable verbose output
-- `-h, --help` - Show help
-
-**Filter Examples:**
-- `"LogStream.*"` - Run all tests starting with "LogStream"
-- `"*FileSink*"` - Run all tests containing "FileSink"
-- `"Test1:Test2"` - Run Test1 and Test2
-- `"-*Slow*"` - Run all tests except those containing "Slow"
-
-## Coverage Scripts
-
-### Check Coverage (`check_coverage.sh`)
-
-Verifies that code coverage is enabled and working correctly.
-
-```bash
-# Check coverage status
-./scripts/check_coverage.sh -d build/Debug/build-macos-clang-17.0.0
-./scripts/check_coverage.sh -d build/Debug/build-linux-gcc-12.0.0
-```
-
-**Options:**
-- `-d, --build-dir <dir>` - Build directory (required)
-- `-h, --help` - Show help
-
-**Note:** Coverage must be enabled during CMake configuration with `-DENABLE_COVERAGE=ON`
-
-### Generate Coverage Report (`generate_coverage.sh`)
-
-Generates HTML code coverage reports for macOS (LLVM) or Linux (GCC/lcov).
-
-```bash
-# Generate coverage report
-./scripts/generate_coverage.sh -d build/Debug/build-macos-clang-17.0.0
-
-# Filter to only src/vnelogging (exclude tests and third-party)
-./scripts/generate_coverage.sh -d build/Debug/build-linux-gcc-12.0.0 -f
-
-# Use existing coverage data (skip test execution)
-./scripts/generate_coverage.sh -d build/Debug/build-macos-clang-17.0.0 --no-tests
-
-# Specify test executable
-./scripts/generate_coverage.sh -d build/Debug/build-linux-gcc-12.0.0 -e ./bin/TestVneLogging
-```
-
-**Options:**
-- `-d, --build-dir <dir>` - Build directory (required)
-- `-t, --build-type <type>` - Build type (default: Debug)
-- `-e, --executable <exe>` - Test executable (default: auto-detect)
-- `-f, --filter-src-only` - Filter to only src/vnelogging
-- `-n, --no-open` - Don't open report in browser
-- `--no-tests` - Don't run tests (use existing coverage data)
-- `-h, --help` - Show help
-
-**Report Location:** `build/<build_dir>/coverage_report/index.html`
-
-## Documentation Scripts
-
-### Generate Documentation (`generate-docs.sh`)
-
-Generates API documentation using Doxygen and validates documentation.
-
-```bash
-# Generate all documentation
-./scripts/generate-docs.sh
-
-# Generate only API documentation
-./scripts/generate-docs.sh --api-only
-
-# Validate existing documentation (links, code examples)
-./scripts/generate-docs.sh --validate
-```
-
-**Options:**
-- `--api-only` - Generate only API documentation
-- `--validate` - Only validate existing documentation
-- `-h, --help` - Show help
-
-**Requirements:**
-- Doxygen (for API documentation)
-- markdown-link-check (for link validation)
-
-**Output:** Documentation is generated in `docs/api/generated/`
-
-## Prerequisites
-
-### Build Tools
-- CMake 3.16 or higher
-- C++20 compatible compiler (GCC 10+, Clang 12+, MSVC 2019+)
-
-### Code Quality Tools (Optional)
-- **clang-format** - Code formatting
-- **clang-tidy** - Static analysis
-- **cppcheck** - Additional static analysis
-
-Installation:
-```bash
-# Ubuntu/Debian
-sudo apt install clang-format clang-tidy cppcheck
-
-# macOS
-brew install llvm cppcheck
-```
-
-### Coverage Tools (Optional)
-- **lcov** (Linux) - Code coverage for GCC
-- **llvm-cov** (macOS) - Code coverage for Clang (included with Xcode)
-
-Installation:
-```bash
-# Ubuntu/Debian
-sudo apt install lcov
-
-# macOS (included with Xcode Command Line Tools)
-xcode-select --install
-```
-
-### Documentation Tools (Optional)
-- **doxygen** - API documentation generation
-- **markdown-link-check** - Link validation
-
-Installation:
-```bash
-# Ubuntu/Debian
-sudo apt install doxygen
-npm install -g markdown-link-check
-
-# macOS
-brew install doxygen
-npm install -g markdown-link-check
-```
-
-## Common Workflows
-
-### Building and Testing
-```bash
-# Build Debug version with tests
-./scripts/build_linux.sh -t Debug -a configure_and_build
-
-# Run tests
-cd build/Debug/build-linux-gcc-12.0.0
-ctest --output-on-failure
-```
-
-### Code Quality Check
-```bash
-# Format code
-python scripts/clang_formatter.py all
-
-# Run static analysis
-python scripts/static_analyzer.py src/vnelogging
-```
-
-### Coverage Analysis
-```bash
-# Build with coverage enabled
-./scripts/build_linux.sh -t Debug -a configure
-cd build/Debug/build-linux-gcc-12.0.0
-cmake . -DENABLE_COVERAGE=ON
-cmake --build . -j8
-
-# Generate coverage report
-./scripts/generate_coverage.sh -d build/Debug/build-linux-gcc-12.0.0 -f
-```
-
-### Documentation
-```bash
-# Generate API documentation
-./scripts/generate-docs.sh --api-only
-```
+Configures CMake with `-DENABLE_DOXYGEN=ON` and builds the `doc_doxygen` target.

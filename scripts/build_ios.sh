@@ -1,384 +1,206 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 #==============================================================================
-# VneLogging iOS Build Script
-#==============================================================================
-# Copyright (c) 2024 Ajeet Singh Yadav. All rights reserved.
+# Copyright (c) 2026 Ajeet Singh Yadav. All rights reserved.
 # Licensed under the Apache License, Version 2.0 (the "License")
 #
 # Author:    Ajeet Singh Yadav
 # Created:   January 2025
 #
-# This script builds VneLogging for iOS devices and simulator
+# Autodoc:   yes
 #==============================================================================
 
-set -e  # Exit on any error
+# VneLogging iOS Build Script
+#
+# Builds VneLogging for iOS devices and simulator using the Xcode CMake generator.
 
-# Default parallel jobs
-JOBS=10
+set -Eeuo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+enable_error_trap
 
-# Parse command line arguments for jobs
-while [[ $# -gt 0 ]]; do
-    case $1 in
-        -j|--jobs)
-            if [[ -n "$2" && "$2" =~ ^[0-9]+$ ]]; then
-                JOBS="$2"
-                shift 2
-            else
-                echo "Invalid number of jobs: $2"
-                exit 1
-            fi
-            ;;
-        -j*)
-            JOBS="${1#-j}"
-            if [[ ! "$JOBS" =~ ^[0-9]+$ ]]; then
-                echo "Invalid number of jobs: $JOBS"
-                exit 1
-            fi
-            shift
-            ;;
-        *)
-            ARGS+=("$1")
-            shift
-            ;;
-    esac
-done
-
-# Reconstruct ARGS for the rest of the script
-set -- "${ARGS[@]}"
-
-# Platform detection (force iOS)
 PLATFORM="iOS"
 COMPILER="clang"
 
-# Set PROJECT_ROOT robustly
-PROJECT_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-
-# Determine compiler version
-if [ "$COMPILER" = "clang" ]; then
-  COMPILER_VERSION=$(clang --version | head -n 1 | awk '{print $4}' | sed 's/(.*)//')
-  if [ "$COMPILER_VERSION" = "version" ]; then
-    COMPILER_VERSION=$(clang --version | head -n 1 | awk '{print $3}')
-  fi
-else
-  echo "Unsupported compiler: $COMPILER"
-  exit 1
-fi
-
-# Function to display usage information
-usage() {
-  echo "Usage: $0 [-t <build_type>] [-a <action>] [-clean] [-interactive] [-j <jobs>] [-xcode] [-xcode-only] [-simulator] [-device] [-deployment-target <version>]"
-  echo "Options:"
-  echo "  -t <build_type>    Specify the build type (Debug, Release, RelWithDebInfo, MinSizeRel)"
-  echo "  -a <action>        Specify the action to perform:"
-  echo "                     configure: Configure the project"
-  echo "                     build: Build the project"
-  echo "                     configure_and_build: Configure and build the project"
-  echo "                     test: Run tests"
-  echo "                     xcode: Generate Xcode project only"
-  echo "                     xcode_build: Generate Xcode project and build with xcodebuild"
-  echo "  -clean             Clean the build directory before performing the action"
-  echo "  -interactive       Run in interactive mode to choose options"
-  echo "  -j <jobs>          Number of parallel jobs (default: 10)"
-  echo "  -l|--lib-type      Library type: static or shared (default: static)"
-  echo "  -xcode             Generate Xcode project in addition to regular build"
-  echo "  -xcode-only        Only generate Xcode project (skip regular build)"
-  echo "  -simulator         Build for iOS Simulator (default)"
-  echo "  -device            Build for iOS Device"
-  echo "  -deployment-target Specify iOS deployment target (default: 15.0)"
-  echo "                     Examples: 15.0, 16.0, 17.0, 18.0"
-  echo ""
-  echo "Examples:"
-  echo "  $0 -t Debug -a configure_and_build"
-  echo "  $0 -j 32"
-  echo "  $0 -interactive"
-  echo "  $0 -t Release -clean"
-  echo "  $0 -a xcode -t Debug"
-  echo "  $0 -xcode-only -t Release"
-  echo "  $0 -device -t Debug"
-  echo "  $0 -simulator -deployment-target 15.0"
-  echo "  $0 -deployment-target 18.0 -device"
-  exit 1
-}
-
-# Function to check iOS development environment
-check_ios_environment() {
-  echo "=== Checking iOS Development Environment ==="
-
-  # Check if Xcode is installed
-  if ! command -v xcodebuild &> /dev/null; then
-    echo "ERROR: Xcode not found. Please install Xcode from the App Store."
-    exit 1
-  fi
-
-  # Check Xcode version
-  XCODE_VERSION=$(xcodebuild -version | head -n 1)
-  echo "Found: $XCODE_VERSION"
-
-  # Check if iOS SDK is available
-  if ! xcodebuild -showsdks | grep -q "iphoneos"; then
-    echo "ERROR: iOS SDK not found. Please install iOS SDK in Xcode."
-    exit 1
-  fi
-
-  # Check if iOS Simulator SDK is available
-  if ! xcodebuild -showsdks | grep -q "iphonesimulator"; then
-    echo "ERROR: iOS Simulator SDK not found. Please install iOS Simulator SDK in Xcode."
-    exit 1
-  fi
-
-  echo "iOS development environment check passed."
-  echo ""
-}
-
-# Function to get iOS SDK paths
-get_ios_sdk_paths() {
-  if [ "$TARGET" = "device" ]; then
-    IOS_SDK=$(xcodebuild -showsdks | grep iphoneos | head -1 | sed 's/.*iphoneos\([0-9.]*\)/\1/' | tr -d ' ')
-    IOS_SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
-    echo "Using iOS Device SDK: $IOS_SDK_PATH (version $IOS_SDK)"
-  else
-    IOS_SDK=$(xcodebuild -showsdks | grep iphonesimulator | head -1 | sed 's/.*iphonesimulator\([0-9.]*\)/\1/' | tr -d ' ')
-    IOS_SDK_PATH=$(xcrun --sdk iphonesimulator --show-sdk-path)
-    echo "Using iOS Simulator SDK: $IOS_SDK_PATH (version $IOS_SDK)"
-  fi
-
-  # Validate deployment target format
-  if [[ ! $IOS_DEPLOYMENT_TARGET =~ ^[0-9]+\.[0-9]+$ ]]; then
-    echo "ERROR: Invalid iOS deployment target format: $IOS_DEPLOYMENT_TARGET"
-    echo "Expected format: X.Y (e.g., 15.0, 16.0, 17.0, 18.0)"
-    exit 1
-  fi
-
-  echo "Using iOS deployment target: $IOS_DEPLOYMENT_TARGET"
-}
-
-# Initialize variables
 BUILD_TYPE="Debug"
 ACTION="configure_and_build"
 LIB_TYPE="static"
+JOBS=10
 CLEAN=false
-TARGET="simulator"
-XCODE_ONLY=false
 GENERATE_XCODE=false
-IOS_DEPLOYMENT_TARGET="15.0"  # Default deployment target
+XCODE_ONLY=false
+TARGET="simulator"
+DEPLOYMENT_TARGET="15.0"
+WITH_DEV=false
+WITH_TESTS=false
+WITH_EXAMPLES=false
+LIBRARY_ONLY=false
+NO_TESTS=false
+NO_EXAMPLES=false
 
-# Parse command line arguments
+usage() {
+    echo "Usage: $0 [-t <build_type>] [-a <action>] [-l <lib_type>] [-clean] [-j <jobs>] [-xcode] [-xcode-only] [-simulator] [-device] [-deployment-target <version>] [--dev] [--with-tests] [--with-examples] [--library-only]"
+    echo "Options:"
+    echo "  -t <build_type>    Debug|Release|RelWithDebInfo|MinSizeRel"
+    echo "  -a <action>        configure|build|configure_and_build|test|xcode|xcode_build"
+    echo "  -l <lib_type>      static|shared (default: static). Build dir: build/<lib_type>/..."
+    echo "  -clean             Clean build and xcode directories first"
+    echo "  -j <jobs>          Number of parallel jobs (default: 10)"
+    echo "  -xcode             Also generate dedicated Xcode project dir"
+    echo "  -xcode-only        Only generate dedicated Xcode project dir"
+    echo "  -simulator         Build for iOS Simulator (default)"
+    echo "  -device            Build for iOS Device"
+    echo "  -deployment-target iOS deployment target (default: 15.0)"
+    echo "  --dev              Enable tests + examples"
+    echo "  --with-tests       Build tests"
+    echo "  --with-examples    Build examples"
+    echo "  --no-tests         Omit tests (overrides -xcode defaults)"
+    echo "  --no-examples      Omit examples (overrides -xcode defaults)"
+    echo "  --library-only     Library-only Xcode project (no tests or examples)"
+    echo ""
+    echo "Examples:"
+    echo "  $0 -xcode-only -t Debug"
+    echo "  $0 -t Debug -a configure_and_build --dev"
+    echo "  $0 -t Release -l static -device -j 8"
+    exit 1
+}
+
+#------------------------------------------------------------------------------
+# Options
+#------------------------------------------------------------------------------
 while [[ $# -gt 0 ]]; do
-    case $1 in
-        -t|--type)
-            BUILD_TYPE="$2"
-            shift 2
-            ;;
-        -l|--lib-type)
-            LIB_TYPE="$2"
-            shift 2
-            ;;
-        -a|--action)
-            ACTION="$2"
-            shift 2
-            ;;
-        -clean)
-            CLEAN=true
-            shift
-            ;;
-        -interactive)
-            echo "Interactive mode not yet implemented for iOS"
-            usage
-            ;;
-        -xcode)
-            GENERATE_XCODE=true
-            shift
-            ;;
-        -xcode-only)
-            XCODE_ONLY=true
-            ACTION="xcode"
-            shift
-            ;;
-        -simulator)
-            TARGET="simulator"
-            shift
-            ;;
-        -device)
-            TARGET="device"
-            shift
-            ;;
-        -deployment-target)
-            IOS_DEPLOYMENT_TARGET="$2"
-            shift 2
-            ;;
-        -h|--help)
-            usage
-            ;;
-        *)
-            echo "Unknown option: $1"
-            usage
-            ;;
+    case "$1" in
+        -t | --type | --build-type) require_value "$1" "${2:-}"; BUILD_TYPE="$2"; shift 2 ;;
+        -a | --action) require_value "$1" "${2:-}"; ACTION="$2"; shift 2 ;;
+        -l | --lib-type) require_value "$1" "${2:-}"; LIB_TYPE="$2"; shift 2 ;;
+        -j | --jobs) require_value "$1" "${2:-}"; set_jobs "$2"; shift 2 ;;
+        -j*) set_jobs "${1#-j}"; shift ;;
+        -clean | --clean) CLEAN=true; shift ;;
+        -xcode | --xcode) GENERATE_XCODE=true; shift ;;
+        -xcode-only | --xcode-only) XCODE_ONLY=true; ACTION="xcode"; shift ;;
+        -simulator | --simulator) TARGET="simulator"; shift ;;
+        -device | --device) TARGET="device"; shift ;;
+        -deployment-target | --deployment-target) require_value "$1" "${2:-}"; DEPLOYMENT_TARGET="$2"; shift 2 ;;
+        --dev) WITH_DEV=true; shift ;;
+        --with-tests) WITH_TESTS=true; shift ;;
+        --with-examples) WITH_EXAMPLES=true; shift ;;
+        --no-tests) NO_TESTS=true; shift ;;
+        --no-examples) NO_EXAMPLES=true; shift ;;
+        --library-only) LIBRARY_ONLY=true; shift ;;
+        -h | --help) usage ;;
+        *) log_error "Unknown option: $1"; usage ;;
     esac
 done
 
-if [[ "$LIB_TYPE" != "static" && "$LIB_TYPE" != "shared" ]]; then
-    echo "Invalid --lib-type: $LIB_TYPE (expected static or shared)"
-    exit 1
+XCODE_REQUESTED=false
+if [[ "$GENERATE_XCODE" == true || "$XCODE_ONLY" == true || "$ACTION" == xcode ]]; then
+    XCODE_REQUESTED=true
 fi
+resolve_tests_and_examples "$LIBRARY_ONLY" "$WITH_DEV" "$XCODE_REQUESTED" "$NO_TESTS" "$NO_EXAMPLES"
+validate_lib_type "$LIB_TYPE"
 
-# Check iOS development environment
-check_ios_environment
+#------------------------------------------------------------------------------
+# Toolchain and paths
+#------------------------------------------------------------------------------
+check_xcode_sdks "iOS" iphoneos iphonesimulator
+if [[ "$TARGET" == device ]]; then
+    SDK="iphoneos"
+    show_xcode_sdk_path "iOS Device SDK" "$SDK"
+else
+    SDK="iphonesimulator"
+    show_xcode_sdk_path "iOS Simulator SDK" "$SDK"
+fi
+validate_deployment_target "$DEPLOYMENT_TARGET" iOS "15.0, 16.0, 17.0, 18.0"
+echo "Using iOS deployment target: $DEPLOYMENT_TARGET"
 
-# Get iOS SDK paths
-get_ios_sdk_paths
+COMPILER_VERSION="$(clang_version)"
+echo "$PLATFORM :: $COMPILER-${COMPILER_VERSION}"
 
-# Set up build directories as absolute paths (build/<static|shared>/<BuildType>/...)
 BUILD_DIR="$PROJECT_ROOT/build/${LIB_TYPE}/${BUILD_TYPE}/build-ios-$COMPILER-${COMPILER_VERSION}"
 XCODE_DIR="$PROJECT_ROOT/build/${LIB_TYPE}/${BUILD_TYPE}/xcode-ios-$COMPILER-${COMPILER_VERSION}"
 
-# Clean build directory if requested
-if [ "$CLEAN" = true ]; then
-    echo "Cleaning build directory: $BUILD_DIR"
-    rm -rf "$BUILD_DIR"
-    echo "Cleaning Xcode directory: $XCODE_DIR"
-    rm -rf "$XCODE_DIR"
+if [[ "$CLEAN" == true ]]; then
+    clean_dirs "$BUILD_DIR" "$XCODE_DIR"
 fi
 
-# Create build directories
-mkdir -p "$BUILD_DIR"
-mkdir -p "$XCODE_DIR"
-
-# Set up CMake configuration
 CMAKE_ARGS=(
     "-DCMAKE_BUILD_TYPE=$BUILD_TYPE"
-    "-DVNE_LOGGING_LIB_TYPE=$LIB_TYPE"
-    "-DVNE_TARGET_PLATFORM=iOS"
     "-DCMAKE_SYSTEM_NAME=iOS"
-    "-DCMAKE_OSX_DEPLOYMENT_TARGET=$IOS_DEPLOYMENT_TARGET"
-    "-DCMAKE_OSX_ARCHITECTURES=arm64"
+    "-DCMAKE_OSX_DEPLOYMENT_TARGET=$DEPLOYMENT_TARGET"
     "-DCMAKE_C_COMPILER=clang"
     "-DCMAKE_CXX_COMPILER=clang++"
     "-DCMAKE_CXX_STANDARD=20"
     "-DCMAKE_CXX_STANDARD_REQUIRED=ON"
     "-DCMAKE_CXX_EXTENSIONS=OFF"
-    "-DBUILD_TESTS=OFF"  # Tests disabled for iOS
+    "-DCMAKE_OSX_SYSROOT=$SDK"
 )
-
-# Set target-specific flags
-if [ "$TARGET" = "device" ]; then
-    CMAKE_ARGS+=(
-        "-DCMAKE_OSX_SYSROOT=iphoneos"
-        "-DCMAKE_OSX_ARCHITECTURES=arm64"
-    )
+if [[ "$TARGET" == device ]]; then
+    CMAKE_ARGS+=("-DCMAKE_OSX_ARCHITECTURES=arm64")
 else
-    CMAKE_ARGS+=(
-        "-DCMAKE_OSX_SYSROOT=iphonesimulator"
-        "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
-    )
+    CMAKE_ARGS+=("-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64")
 fi
+while IFS= read -r flag; do
+    [[ -n "$flag" ]] && CMAKE_ARGS+=("$flag")
+done < <(logging_cmake_flags)
 
-# Function to run CMake configuration (always Xcode for iOS)
-run_cmake_configure() {
-    local build_path="$1"
-    echo "Configuring CMake (Xcode) in: $build_path"
-    echo "CMake arguments: ${CMAKE_ARGS[*]}"
-
-    cd "$build_path"
-    cmake -G "Xcode" "${CMAKE_ARGS[@]}" "$PROJECT_ROOT"
-
-    if [ $? -ne 0 ]; then
-        echo "ERROR: CMake configuration failed"
-        exit 1
-    fi
-    cd - > /dev/null
-}
-
-# Function to build with Xcode
-run_xcode_build() {
-    local xcode_path="$1"
-    echo "Building with Xcode in: $xcode_path"
-
-    cd "$xcode_path"
-
-    # Set up Xcode build configuration
-    local xcode_config="Debug"
-    if [ "$BUILD_TYPE" = "Release" ]; then
-        xcode_config="Release"
-    fi
-
-    # Set up target
-    local xcode_target="iphoneos"
-    if [ "$TARGET" = "simulator" ]; then
-        xcode_target="iphonesimulator"
-    fi
-
-    # Find the .xcodeproj directory
-    local xcodeproj_file=$(find . -maxdepth 1 -name "*.xcodeproj" -type d | head -n1)
-    if [ -z "$xcodeproj_file" ]; then
-        echo "ERROR: No Xcode project found in $xcode_path"
-        exit 1
-    fi
-    xcodeproj_file=$(basename "$xcodeproj_file")
-
-    xcodebuild -project "$xcodeproj_file" -scheme ALL_BUILD -configuration "$xcode_config" -sdk "$xcode_target" -jobs "$JOBS"
-
-    if [ $? -ne 0 ]; then
-        echo "ERROR: Xcode build failed"
-        exit 1
-    fi
-    cd - > /dev/null
-}
-
-# Main execution
+#------------------------------------------------------------------------------
+# Build
+#------------------------------------------------------------------------------
 echo "=== VneLogging iOS Build Script ==="
-echo "Platform: $PLATFORM"
-echo "Compiler: $COMPILER"
-echo "Build Type: $BUILD_TYPE"
-echo "Target: $TARGET"
-echo "iOS Deployment Target: $IOS_DEPLOYMENT_TARGET"
-echo "Action: $ACTION"
-echo "Generate Xcode: $GENERATE_XCODE"
-echo "Jobs: $JOBS"
+print_kv "Platform" "$PLATFORM"
+print_kv "Compiler" "$COMPILER"
+print_kv "Build type" "$BUILD_TYPE"
+print_kv "Lib type" "$LIB_TYPE"
+print_kv "Target" "$TARGET"
+print_kv "Deployment target" "$DEPLOYMENT_TARGET"
+print_kv "Action" "$ACTION"
+print_kv "Generate Xcode" "$GENERATE_XCODE"
+print_kv "Tests" "$WITH_TESTS"
+print_kv "Examples" "$WITH_EXAMPLES"
+print_kv "Jobs" "$JOBS"
 echo ""
 
-# Execute based on action
-case $ACTION in
-    "configure")
-        run_cmake_configure "$BUILD_DIR"
+case "$ACTION" in
+    configure)
+        cmake_configure "$BUILD_DIR" Xcode "${CMAKE_ARGS[@]}"
         ;;
-    "build"|"configure_and_build")
-        run_cmake_configure "$BUILD_DIR"
-        run_xcode_build "$BUILD_DIR"
-        # Also generate Xcode project if requested
-        if [ "$GENERATE_XCODE" = true ]; then
-            run_cmake_configure "$XCODE_DIR"
+    build | configure_and_build)
+        cmake_configure "$BUILD_DIR" Xcode "${CMAKE_ARGS[@]}"
+        xcode_build "$BUILD_DIR" "$(xcode_configuration "$BUILD_TYPE")" "$SDK"
+        if [[ "$GENERATE_XCODE" == true ]]; then
+            cmake_configure "$XCODE_DIR" Xcode "${CMAKE_ARGS[@]}"
         fi
         ;;
-    "xcode_build")
-        run_cmake_configure "$BUILD_DIR"
-        run_xcode_build "$BUILD_DIR"
+    xcode_build)
+        cmake_configure "$BUILD_DIR" Xcode "${CMAKE_ARGS[@]}"
+        xcode_build "$BUILD_DIR" "$(xcode_configuration "$BUILD_TYPE")" "$SDK"
         ;;
-    "xcode"|"xcode-only")
-        run_cmake_configure "$XCODE_DIR"
+    xcode | xcode-only)
+        cmake_configure "$XCODE_DIR" Xcode "${CMAKE_ARGS[@]}"
         ;;
-    "test")
-        echo "Note: Tests are disabled for iOS builds"
-        run_cmake_configure "$BUILD_DIR"
-        run_xcode_build "$BUILD_DIR"
+    test)
+        if [[ "$WITH_TESTS" != true ]]; then
+            die "Tests are disabled. Reconfigure with --with-tests or --dev (or -xcode without --library-only)."
+        fi
+        cmake_configure "$BUILD_DIR" Xcode "${CMAKE_ARGS[@]}"
+        xcode_build "$BUILD_DIR" "$(xcode_configuration "$BUILD_TYPE")" "$SDK"
+        run_ctest "$BUILD_DIR" -C "$BUILD_TYPE"
         ;;
     *)
-        echo "ERROR: Unknown action: $ACTION"
+        log_error "Unknown action: $ACTION"
         usage
         ;;
 esac
 
-echo ""
-echo "=== Build completed successfully ==="
-if [ "$ACTION" = "xcode" ] || [ "$ACTION" = "xcode-only" ]; then
+print_success_banner
+if [[ "$ACTION" == xcode || "$ACTION" == xcode-only ]]; then
     echo "Xcode project generated in: $XCODE_DIR"
     echo "To open in Xcode: open $XCODE_DIR/*.xcodeproj"
 else
     echo "Xcode project generated in: $BUILD_DIR"
     echo "To open in Xcode: open $BUILD_DIR/*.xcodeproj"
-    if [ "$GENERATE_XCODE" = true ]; then
+    if [[ "$GENERATE_XCODE" == true ]]; then
         echo "Additional Xcode project in: $XCODE_DIR"
     fi
 fi
 echo "Build artifacts in: $BUILD_DIR"
-echo "Target: $TARGET (iOS $IOS_DEPLOYMENT_TARGET)"
+echo "Target: $TARGET (iOS $DEPLOYMENT_TARGET)"

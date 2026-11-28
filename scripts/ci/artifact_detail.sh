@@ -4,7 +4,7 @@
 # Safer than raw `xcodebuild -version` when MD_APPLE_SDK_ROOT / SDKROOT
 # point at an Xcode .app and trigger SIGABRT (shell exit 134) on some runners.
 #
-# Usage: ci_artifact_detail.sh <platform>
+# Usage: scripts/ci/artifact_detail.sh <platform>
 #   platform: linux-gcc | macos | windows | web-emscripten | ios-static | android | generic
 #
 # Environment (platform-specific):
@@ -77,7 +77,23 @@ case "$base" in
     fi
     ;;
   windows)
-    detail="vs2022-x64"
+    # Detect VS/MSVC so newer runners (VS 2026 / 18) are not stuck on vs2022-x64.
+    vs_slug=""
+    cl_banner="$(cl 2>&1 || true)"
+    cl_ver="$(sed -nE 's/.*Version ([0-9]+)\.([0-9]+)\..*/\1.\2/p' <<<"$cl_banner" | sed -n 1p)"
+    if [[ -n "$cl_ver" ]]; then
+      # MSVC 19.30+ ≈ VS 2022; 19.40+/19.50+ may be newer VS years — use msvc major.minor.
+      vs_slug="msvc${cl_ver}-x64"
+    elif [[ -d "/c/Program Files/Microsoft Visual Studio/18" || -d "/c/Program Files/Microsoft Visual Studio/2026" ]]; then
+      vs_slug="vs2026-x64"
+    elif [[ -d "/c/Program Files/Microsoft Visual Studio/2022" || -d "/c/Program Files (x86)/Microsoft Visual Studio/2022" ]]; then
+      vs_slug="vs2022-x64"
+    elif [[ -d "/c/Program Files/Microsoft Visual Studio/2019" || -d "/c/Program Files (x86)/Microsoft Visual Studio/2019" ]]; then
+      vs_slug="vs2019-x64"
+    else
+      vs_slug="msvc-x64"
+    fi
+    detail="$vs_slug"
     ;;
   web-emscripten)
     emv="$(emcc -dumpversion 2>/dev/null || true)"
