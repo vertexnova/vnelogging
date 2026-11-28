@@ -12,10 +12,11 @@
 
 #include "vertexnova/logging/export.h"
 
-#include <queue>
-#include <mutex>
-#include <functional>
+#include "log_task.h"
+
 #include <condition_variable>
+#include <mutex>
+#include <queue>
 #include <vector>
 
 /**
@@ -35,7 +36,7 @@ class VNE_LOGGING_API LogQueue {
      * @brief Pushes a new log task onto the queue.
      * @param log_task The log task to push (moved for efficiency).
      */
-    void push(std::function<void()> log_task);
+    void push(LogTask log_task);
 
     /**
      * @brief Checks if the queue is empty.
@@ -51,12 +52,12 @@ class VNE_LOGGING_API LogQueue {
      * Blocks until at least one item is available. More efficient than
      * multiple individual pops because it only locks once.
      */
-    std::vector<std::function<void()>> drain(size_t max_items = kDefaultDrainBatchSize);
+    std::vector<LogTask> drain(size_t max_items = kDefaultDrainBatchSize);
 
    private:
-    std::queue<std::function<void()>> queue_;  //!< The queue of log tasks.
-    mutable std::mutex mutex_;                 //!< Mutex for synchronizing access to the queue.
-    std::condition_variable condition_;        //!< Condition variable for managing thread waiting.
+    std::queue<LogTask> queue_;              //!< The queue of log tasks.
+    mutable std::mutex mutex_;               //!< Mutex for synchronizing access to the queue.
+    std::condition_variable condition_;      //!< Condition variable for managing thread waiting.
 };
 
 }  // namespace vne::log

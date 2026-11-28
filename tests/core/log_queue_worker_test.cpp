@@ -10,9 +10,11 @@
  */
 
 #include <gtest/gtest.h>
-#include <thread>
-#include <atomic>
+
 #include "vertexnova/logging/core/log_queue_worker.h"
+
+#include <atomic>
+#include <thread>
 
 using namespace vne;
 
@@ -22,15 +24,13 @@ class LogQueueWorkerTest : public ::testing::Test {
         : worker_(log_queue_) {}
 
    protected:
-    // Utility function to simulate a logging task that modifies a shared atomic variable
-    std::function<void()> createLogTask(std::atomic<int>& counter, int id) {
-        return [&counter, id]() {
+    log::LogTask createLogTask(std::atomic<int>& counter, int id) {
+        return log::LogTask::makeInvoke([&counter, id]() {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
             counter += id;
-        };
+        });
     }
 
-   protected:
     log::LogQueue log_queue_;
     log::LogQueueWorker worker_;
 };
@@ -42,10 +42,9 @@ TEST_F(LogQueueWorkerTest, TestStartAndStop) {
 
     worker_.start();
 
-    log_queue_.push(log_task1);
-    log_queue_.push(log_task2);
+    log_queue_.push(std::move(log_task1));
+    log_queue_.push(std::move(log_task2));
 
-    // stop() drains every task enqueued before the stop marker
     worker_.stop();
 
     ASSERT_EQ(counter.load(), 3);
@@ -59,7 +58,7 @@ TEST_F(LogQueueWorkerTest, TestStopDrainsPendingTasks) {
     worker_.start();
 
     for (int i = 0; i < kCount; ++i) {
-        log_queue_.push([&counter]() { counter.fetch_add(1); });
+        log_queue_.push(log::LogTask::makeInvoke([&counter]() { counter.fetch_add(1); }));
     }
 
     worker_.stop();
@@ -75,8 +74,8 @@ TEST_F(LogQueueWorkerTest, TestConcurrentStartAndStop) {
 
     worker_.start();
 
-    std::thread t1([&]() { log_queue_.push(log_task1); });
-    std::thread t2([&]() { log_queue_.push(log_task2); });
+    std::thread t1([&]() { log_queue_.push(std::move(log_task1)); });
+    std::thread t2([&]() { log_queue_.push(std::move(log_task2)); });
     std::thread t3([&]() {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         worker_.stop();

@@ -13,6 +13,7 @@
 * `configureLogger` resolves an empty `file_path` via `defaultLogFilePath("vne.log")` when a file sink is requested
 * Example `07_engine_compat_logging` mirrors vnerhi/vnegfx console init (no consumer API break)
 * `LogCapture` stores a numeric thread id (no per-log `std::string` copy on the async enqueue path)
+* Async queue uses concrete `LogTask` messages (hot path no longer type-erases through `std::function`)
 
 ### Bug Fixes
 

@@ -34,54 +34,30 @@ void LogDispatcher::dispatch(const std::vector<std::unique_ptr<ILogSink>>& log_s
                              std::string function,
                              uint32_t line,
                              LogCapture capture) {
-    // Capture a pointer to the sinks vector. Safe because AsyncLogger owns both
-    // the dispatcher and the sinks, and flush/stop drain the queue before sinks
-    // are destroyed.
-    log_queue_.push([&log_sinks,
-                     name = std::move(name),
-                     level,
-                     time_stamp_type,
-                     message = std::move(message),
-                     file = std::move(file),
-                     function = std::move(function),
-                     line,
-                     capture = std::move(capture)]() mutable {
-        // Install producer snapshot so %x / %t reflect the calling thread.
-        ScopedLogCapture guard(std::move(capture));
-        for (auto& sink : log_sinks) {
-            sink->log(name, level, time_stamp_type, message, file, function, line);
-        }
-    });
+    // Pointer to sinks is safe: AsyncLogger owns dispatcher + sinks; flush/stop
+    // drain the queue before sinks are destroyed.
+    log_queue_.push(LogTask::makeMessage(&log_sinks,
+                                         std::move(name),
+                                         level,
+                                         time_stamp_type,
+                                         std::move(message),
+                                         std::move(file),
+                                         std::move(function),
+                                         line,
+                                         std::move(capture)));
 }
 
 void LogDispatcher::flush(const std::vector<std::unique_ptr<ILogSink>>& log_sinks) {
-    // Push a flush marker. FIFO ordering guarantees every earlier message has
-    // already been written by the worker before the marker runs. The worker
-    // (and only the worker) touches the sinks.
     auto promise = std::make_shared<std::promise<void>>();
     auto future = promise->get_future();
-
-    log_queue_.push([&log_sinks, promise]() {
-        for (auto& sink : log_sinks) {
-            sink->flush();
-        }
-        promise->set_value();
-    });
-
+    log_queue_.push(LogTask::makeFlush(&log_sinks, std::move(promise)));
     future.wait();
 }
 
 void LogDispatcher::flush(const std::vector<std::unique_ptr<ILogSink>>& log_sinks, LogLevel level) {
     auto promise = std::make_shared<std::promise<void>>();
     auto future = promise->get_future();
-
-    log_queue_.push([&log_sinks, level, promise]() {
-        for (auto& sink : log_sinks) {
-            sink->flush(level);
-        }
-        promise->set_value();
-    });
-
+    log_queue_.push(LogTask::makeFlushLevel(&log_sinks, level, std::move(promise)));
     future.wait();
 }
 

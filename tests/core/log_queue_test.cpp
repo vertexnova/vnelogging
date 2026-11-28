@@ -10,23 +10,23 @@
  */
 
 #include <gtest/gtest.h>
-#include <thread>
-#include <atomic>
+
 #include "vertexnova/logging/core/log_queue.h"
+
+#include <atomic>
+#include <thread>
 
 using namespace vne;
 
 class LogQueueTest : public ::testing::Test {
    protected:
-    // Utility function to simulate a logging task that modifies a shared atomic variable
-    std::function<void()> createLogTask(std::atomic<int>& counter, int id) {
-        return [&counter, id]() {
+    log::LogTask createLogTask(std::atomic<int>& counter, int id) {
+        return log::LogTask::makeInvoke([&counter, id]() {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
             counter += id;
-        };
+        });
     }
 
-   protected:
     log::LogQueue log_queue_;
 };
 
@@ -46,7 +46,7 @@ TEST_F(LogQueueTest, TestPushAndDrain) {
     ASSERT_EQ(batch.size(), 2u);
 
     for (auto& task : batch) {
-        task();
+        task.run();
     }
 
     ASSERT_EQ(counter.load(), 3);
@@ -58,16 +58,15 @@ TEST_F(LogQueueTest, TestDrainBlocksWhenEmpty) {
     auto log_task = createLogTask(counter, 1);
 
     std::thread t([&]() {
-        // This will block until a task is pushed
         auto batch = log_queue_.drain();
         ASSERT_EQ(batch.size(), 1u);
-        batch[0]();
+        batch[0].run();
     });
 
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     ASSERT_TRUE(log_queue_.empty());
 
-    log_queue_.push(log_task);
+    log_queue_.push(std::move(log_task));
 
     t.join();
     ASSERT_TRUE(log_queue_.empty());
@@ -96,7 +95,7 @@ TEST_F(LogQueueTest, TestConcurrentPushAndDrain) {
         while (drained.load() < total) {
             auto batch = log_queue_.drain();
             for (auto& task : batch) {
-                task();
+                task.run();
                 drained.fetch_add(1);
             }
         }

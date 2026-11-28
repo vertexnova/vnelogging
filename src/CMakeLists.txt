@@ -18,6 +18,7 @@ set(INCLUDE_FILES
     vertexnova/logging/core/log_formatter.h
     vertexnova/logging/core/log_stream.h
     vertexnova/logging/core/text_color.h
+    vertexnova/logging/core/log_task.h
     vertexnova/logging/core/log_queue.h
     vertexnova/logging/core/log_queue_worker.h
     vertexnova/logging/core/log_dispatcher.h

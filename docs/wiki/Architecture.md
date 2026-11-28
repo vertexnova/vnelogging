@@ -16,7 +16,7 @@ Layered design:
 - **LogManager** — Owns logger instances; `replaceLogger` for build-then-publish reconfig
 - **LoggerController** — Thread-safe name → logger map (`shared_mutex`, `string_view` lookup)
 - **SyncLogger** / **AsyncLogger** — Immediate vs queued delivery
-- **LogDispatcher** — Enqueues work; flush/stop are FIFO markers (promise / stop) so only the worker touches sinks
+- **LogDispatcher** — Enqueues concrete `LogTask` items (not `std::function` on the hot path); flush/stop are FIFO markers so only the worker touches sinks
 - **ConsoleLogSink** / **FileLogSink** — Output (file sink creates parent dirs)
 
 ## Async correctness

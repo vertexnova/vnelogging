@@ -41,30 +41,19 @@ void LogQueueWorker::stop() {
         return;
     }
 
-    // Push a stop marker. The worker drains every task before this marker,
-    // then clears running_ and exits. FIFO ordering guarantees no messages
-    // enqueued before stop() are lost.
-    queue_.push([this]() { running_.store(false, std::memory_order_release); });
+    // Stop marker: FIFO drain of everything enqueued before this task.
+    queue_.push(LogTask::makeStop());
     worker_thread_.join();
 }
 
 void LogQueueWorker::run() {
     while (running_.load(std::memory_order_acquire)) {
-        // Drain multiple tasks at once to reduce lock contention
         auto batch = queue_.drain(kBatchSize);
 
-        // Execute all tasks in the batch. Only this thread ever runs tasks.
         for (auto& log_task : batch) {
-            if (log_task) {
-                log_task();
-            }
-            // Stop marker may have cleared running_; finish the current batch
-            // so any tasks that arrived before the marker still run.
-            if (!running_.load(std::memory_order_acquire)) {
-                // Drain remaining tasks that were pulled with the stop marker
-                // in this same batch — already covered by continuing the loop.
-                // After the batch finishes, the while-condition exits.
-            }
+            log_task.run(&running_);
+            // Stop may have cleared running_; finish the batch so earlier
+            // co-drained tasks still execute, then the while-condition exits.
         }
     }
 }

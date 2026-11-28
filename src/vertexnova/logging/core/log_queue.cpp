@@ -16,7 +16,7 @@
 namespace vne {
 namespace log {
 
-void LogQueue::push(std::function<void()> log_task) {
+void LogQueue::push(LogTask log_task) {
     std::lock_guard<std::mutex> lock(mutex_);
     queue_.push(std::move(log_task));
     condition_.notify_one();
@@ -27,7 +27,7 @@ bool LogQueue::empty() const {
     return queue_.empty();
 }
 
-std::vector<std::function<void()>> LogQueue::drain(size_t max_items) {
+std::vector<LogTask> LogQueue::drain(size_t max_items) {
     std::unique_lock<std::mutex> lock(mutex_);
 
     // Wait for at least one item
@@ -36,7 +36,7 @@ std::vector<std::function<void()>> LogQueue::drain(size_t max_items) {
     }
 
     // Drain up to max_items
-    std::vector<std::function<void()>> batch;
+    std::vector<LogTask> batch;
     batch.reserve(std::min(max_items, queue_.size()));
 
     while (!queue_.empty() && batch.size() < max_items) {

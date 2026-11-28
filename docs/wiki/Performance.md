@@ -7,7 +7,9 @@
 | Synchronous | ~400K logs/sec | ~2.4 μs/log |
 | Asynchronous | ~2.2M logs/sec | ~0.4 μs/log |
 
-Async producer path captures wall time + a numeric thread id (no per-log string copy). `%t` formats `"Thread-N"` on the worker only when the pattern asks for it.
+Async producer path captures wall time + a numeric thread id (no per-log string copy). Queue items are concrete `LogTask` values (no `std::function` heap alloc per message). `%t` formats `"Thread-N"` on the worker only when the pattern asks for it.
+
+Measure with a **Release** build (`-DCMAKE_BUILD_TYPE=Release`). Debug Qt Creator runs are typically ~3–5× slower and are not comparable to README numbers.
 
 ## When to use which
 
