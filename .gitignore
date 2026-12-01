@@ -71,3 +71,6 @@ logs/
 
 # CMakeLists.txt.user
 CMakeLists.txt.user
+
+# Python
+scripts/__pycache__/

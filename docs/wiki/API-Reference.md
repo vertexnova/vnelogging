@@ -65,5 +65,7 @@ Macros are **statements** (for-init early-out). Disabled levels do not evaluate 
 For full Doxygen API docs, build with:
 ```bash
 cmake -DENABLE_DOXYGEN=ON -B build
-cmake --build build --target docs
+cmake --build build --target doc_doxygen
 ```
+
+Or: `./scripts/tools/generate-docs.sh --api-only`

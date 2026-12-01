@@ -12,7 +12,8 @@ INPUT                  = @PROJECT_SOURCE_DIR@/include \
                          @CMAKE_CURRENT_SOURCE_DIR@/docs/ \
                          @CMAKE_CURRENT_SOURCE_DIR@/README.md
 
-OUTPUT_DIRECTORY       = @CMAKE_CURRENT_BINARY_DIR@/docs/html
+# Doxygen appends HTML_OUTPUT (default: html) under this directory.
+OUTPUT_DIRECTORY       = @CMAKE_CURRENT_BINARY_DIR@/docs
 
 FILE_PATTERNS          = *.h \
                          *.hpp \
